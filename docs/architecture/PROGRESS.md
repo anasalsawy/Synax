@@ -1,6 +1,6 @@
 # Implementation progress
 
-Last updated 2026-11-28. Not deployed. Nothing has run on a GPU, a trained model or inside Cursor.
+Last updated 2026-11-28. Pushed to `anasalsawy/Synax` (public, owner's choice). Not deployed. Nothing has run on a GPU, a trained model or inside Cursor.
 
 ## This repository
 
@@ -18,7 +18,7 @@ the old worker module.
 |---|---|
 | Fresh clone of commit `b15218f`, old package blocked from import, CPU, `pytest -n 4 --timeout 400` | 47 passed in 227.98 s |
 | Import of server, serverless, engine, adapter and auth from that clone | no `sawii_persona` module loaded |
-
+| Fresh clone from GitHub at `5b1316c` (code identical to `b15218f`), same command | 47 passed in 235.22 s; SHA256SUMS OK |
 
 The tests run production code on a tiny random model with scripted words. They show wiring and
 boundaries, not model behaviour or GPU behaviour. `docker build` has not been run on this tree.
