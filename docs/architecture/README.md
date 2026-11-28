@@ -8,6 +8,10 @@ reference for the approved design. The owner's documents are kept verbatim in
 ## 1. Order of authority
 
 1. The owner's latest instruction.
+   Most recent, on sharing: [`source/08-br-amendment.md`](source/08-br-amendment.md) (2026-11-28:
+   B and R share attention both ways, no activation injection between them), then
+   [`source/07-neural-communication.md`](source/07-neural-communication.md) (activation routes; its
+   B-R attention restriction is superseded by 08).
 2. [`source/05-dynamic-lane-allocation.md`](source/05-dynamic-lane-allocation.md) (2026-11-28, the
    newest of documents 1-5): who decides how many lanes and workers there are, and that this is authority, not
    isolation. It overrides anything older on those two points (B opening its own lanes, a fixed
@@ -24,11 +28,11 @@ reference for the approved design. The owner's documents are kept verbatim in
 
 Older text in `sawii-persona` that disagrees is superseded; it was not brought into this repository.
 
-[`source/06-synax-master-architecture.pdf`](source/06-synax-master-architecture.pdf) (the Synax
-book, received 2026-11-28 after documents 1-5) states the intended design. The code was written
-from documents 1-5 and has not been changed to match it. Where they differ is listed in section 8;
-each waits for the owner's decision, because the book says an architectural law changes only with
-the owner's explicit approval.
+[`source/06-synax-master-architecture.pdf`](source/06-synax-master-architecture.pdf) (the revised
+Synax book, 2026-11-28) states the intended design; its chapter 6 on connectivity matches document 7,
+and its B-R attention exception is superseded by document 8. Remaining differences between the code
+and the book are listed in section 8; each waits for the owner's decision, because the book says an
+architectural law changes only with the owner's explicit approval.
 
 ## 2. Who decides what
 
@@ -58,32 +62,38 @@ the owner's explicit approval.
 
 ## 3. Sharing, and the B-R relationship
 
-**B understands but cannot act. R can act but does not know why beyond what it is told.**
+**B and R read each other's thinking. Neither can steer the other's activations. B decides strategy
+and cannot act; R acts, decides how, and may challenge.**
 
-| Flow | Carried | Not carried |
-|---|---|---|
-| B lane -> big R | the `<assign>` text (task, next step); receipts of that lane's own calls | conversation, memory, boards, B's reasoning, attention keys/values, finished history, layer fusion, Crossing |
-| R -> mind | everything: live attention, a lane's history after it ends, calls, receipts, runtime record | |
-| L, B, B lanes, C, V | full live sharing | |
-| R lane <-> R lane | live attention, fusion, Crossing and the live lanes' history, including lanes working for another conversation of the same persona | each other's instructions |
-| persona <-> persona | nothing | |
+The one rule is `shared_mind/sharing_policy` (`can_attend`, `can_inject`), asked by attention layout,
+layer fusion and Crossing. The engine enforces it. The two channels are decided and tested separately.
 
-The rule lives in `shared_mind/sharing_policy.can_read`, used by attention layout, layer fusion and
-Crossing. It is enforced by the engine, not asked of the model.
+**Attention** (access): open to every lobe, lane and worker of one persona, live and finished.
+Role instructions stay private to the hand that was given them. Nothing crosses personas.
 
-**Open question for the owner.** Document 5 says every lane and worker shares relevant cognitive
-information; documents 1 and 3 say R gets bounded strategic context. The wall from the mind to R is
-kept until the owner says to open it.
+**Activation injection** (direct influence): closed unless listed here.
 
-Consequences to keep in mind:
+| Sender | May steer |
+|---|---|
+| L | B (and B lanes) |
+| B, B lanes | other B |
+| big R | other big Rs in any lane; its own lane's workers |
+| small r | workers of its own lane |
+| C (turn verifier, lane verifiers, judge) | L, B, R, r, V |
+| V | nobody |
+| E (embedder) | nothing: it has no hand (proposed in document 7, unconfirmed) |
 
-- The assignment is the whole of R's understanding of the objective. A thin one gives poor work;
-  pasting the conversation into it removes the boundary. This is B's job, and C's to score.
-- A running lane is steered in words: the same task name sends more work or a correction into it,
-  C and the verifier object into it, and its questions go back to the B lane that gave the work.
-- A finished lane's history moves to the mind and is no longer read by other R lanes.
-- Because R lanes read each other, a lane can be influenced by another lane's task. The call gate and
-  the verifiers are what stand between that and a wrong call.
+- No activation route joins B and R or r, in either direction. C receives none. V receives only from C.
+- A pathway added mid-run takes its lobe's routes from its name; an unrecognised name gets no route
+  in either channel.
+- A relay of permitted routes still carries influence: one big R reaches another lane's workers
+  through that lane's big R. Attention is influence too.
+- Explicit dialogue stays beside the neural channels: B's `<assign>` (new work or a correction into a
+  running big R), R's `OBJECT:` / `CLARIFY:` lines into the B lane that gave the work, C's objections
+  into B, each lane verifier's into its big R. Neither side waits for the other.
+
+What a big R is *told* is still its assignment and its own receipts. What it can *attend to* is the
+whole mind, including B's words and the stored conversation once it enters history.
 
 ## 4. A turn
 
@@ -107,7 +117,7 @@ Consequences to keep in mind:
 
 | Concern | Where |
 |---|---|
-| Sharing rule | `src/synax/shared_mind/sharing_policy.py` |
+| Sharing rules (both channels) | `src/synax/shared_mind/sharing_policy.py` |
 | Attention, lane history regions | `shared_mind/attention.py` |
 | Activation fusion, Crossing | `shared_mind/fusion.py`, `brains/crossing.py` |
 | Hand slots | `brains/hogwild_session.py` |
@@ -121,7 +131,8 @@ Consequences to keep in mind:
 | Lane records | `brains/lane_registry.py` |
 | B's memory on the box | `brain/` |
 | Serverless worker | `serverless.py`, `Dockerfile` |
-| Proof of the boundary | `tests/test_br_boundary.py`, `tests/test_global_sharing_contract.py` |
+| Proof of the B-R relationship | `tests/test_br_boundary.py` |
+| Proof of every route | `tests/test_neural_routes.py`, `tests/test_global_sharing_contract.py` |
 | Proof of the turn flow | `tests/test_cognition.py` |
 | Proof of the HTTP server | `tests/test_server.py` |
 | Static wiring check | `tools/persona_check.py` |
@@ -140,7 +151,8 @@ Settings (environment): `PERSONA_MAX_HANDS` 14, `PERSONA_HAND_CAP` 2048, `PERSON
 | Documents 1-2: B opens its own thinking lanes. Document 5: L decides | L only. B's spawning rule is now L's instruction. |
 | Is the standing B one of "the B lanes"? | Yes, always present with the whole objective; L decides the further ones. |
 | May a worker start workers? | No; it asks its big R. |
-| "All share attention" vs. R gets bounded context | R lanes share with each other; the mind reads R; R does not read the mind (open question above). |
+| "All share attention" vs. R gets bounded context | Document 8: attention is open both ways. R's prompt still holds only its lane's work. |
+| C's after-turn judge and B's board-editing pass | Private observers: they read the mind, nobody reads them. |
 | L calls tools (old code, old docs) vs. R only | R only. |
 | A second conversation silently became an R lane (old adapter) | Removed; every chat gets L. |
 | `x-sawii-lane: R` and `/start_lane` | Without tools: an R lane led by a big R, the request text being its assignment. With tools, the chat route runs a normal turn. |
@@ -154,7 +166,11 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
   unverified.** If no B lane writes an assignment, no tool is called.
 - L allocates while it is already answering, so a B lane opened late, or in a turn without tools, may
   not shape that reply.
-- R lanes now attend to one another. Memory and speed of that on a GPU are unmeasured.
+- Every hand now attends to the whole persona, execution included. Memory and speed of that on a GPU
+  are unmeasured; one many-hand CPU test got noticeably slower under parallel load.
+- A challenge R writes after the B lane that gave the work (and B itself) has finished is recorded but
+  not heard live; B has no extra pass to answer it, unlike a big R.
+- The current turn's conversation enters R's view only once the first mind hand finishes.
 - C's scoring costs up to one extra generation per allocation after every turn, including L's on a
   simple turn. `PERSONA_C_SCORING=0` turns it off.
 - Scores change prompts only (each hears its last one). No weight updates.
@@ -170,7 +186,6 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
 - B lanes see the same conversation plus L's note. Per-lane context retrieval and
   relevance-weighted sharing (document 2) are not built.
 - A lane report that contains no call may not be spoken by L in the same response.
-- Lanes started over HTTP no longer receive memory (they used to, through shared attention).
 - The host application is not in this repository and is not converted ([MISSING](../MISSING.md)).
 - Responses API, structured outputs, audio interfaces: not added or not verified.
 - Role-specific activation steering, and mandate phases 7-12: not done.
@@ -179,11 +194,9 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
 
 | Topic | Book | Code today | State |
 |---|---|---|---|
-| Who opens thinking lanes | B distributes substantive dimensions into lanes, recursively (B-01, P03) | Only L opens B lanes (document 5) | Owner decides |
-| What R may see | Global attention and activation sharing within persona and responsibility boundaries; the latest direction supersedes earlier no-incoming-route exceptions (P05, chapters 6 and 17) | R receives nothing from the mind | Owner decides |
-| Small r workers | Three per task is the established default, not a maximum (chapters 4 and 8) | No number; the big R decides (owner, 2026-11-28) | Owner decides |
+| Who opens thinking lanes | B distributes substantive dimensions into lanes, recursively (B-01, P03) | Only L opens B lanes (document 5, settled by the owner) | Book to be updated |
+| Small r workers | Three per task is the established default, not a maximum (chapters 4 and 8) | No number; the big R decides (owner, 2026-11-28, settled) | Book to be updated |
 | R thinking lanes | A third expansion dimension, separate from sessions and workers (P08) | Not built | Missing |
-| C and V in the fabric | C takes part in global sharing; no earlier isolated C (chapter 5) | C and V attend to others and are attended to, but receive no activation injection | Differs |
 | Effects | Effect ledger, reconciliation of unknown outcomes (chapter 8) | Identical calls deduplicated within one response | Partial |
 | Boards and durable state | Conversation Board, Execution Blueprint, Execution Sketchpad; state survives workers (chapter 10, P14) | B's two boards and the log; lane state is lost on restart | Partial |
 | Learning | Validated adapter updates with rollback (chapter 12, P12) | Scores are recorded and read back; no weight updates | Missing |

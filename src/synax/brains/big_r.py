@@ -2,9 +2,9 @@
 
 Every task of each B lane has an R lane of its own. Only its big R starts small
 r workers, by writing <spawn> blocks, and the task decides how many; a worker
-that writes one is asking the big R. Execution hands read their own lane and the
-other R lanes live, and nothing of the mind. A verifier watches the lane and can
-object while it works.
+that writes one is asking the big R. What a hand may read and who may steer it
+is shared_mind/sharing_policy (B and execution read each other and neither steers the other). A verifier, C's hand in
+this lane, watches it and can object while it works.
 
 A *round* is one stretch of activity: from the first hand to the last one
 finishing. Between rounds the big R holds no hand slot; it persists as its

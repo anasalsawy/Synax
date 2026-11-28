@@ -371,7 +371,8 @@ SPAWN_PROTOCOL = (
     "starts the moment the block closes and works at the same time as you."
 )
 _NOTICE_PROTOCOL = (
-    "To object or to ask the one who gave the work, write a line starting OBJECT: or CLARIFY:."
+    "You read B's thinking as it is written and may challenge it. To object or to ask the one who gave the "
+    "work, write a line starting OBJECT: or CLARIFY:."
 )
 
 
@@ -410,8 +411,9 @@ def b_execution_note(tools: list[dict] | None) -> str:
         "\"next_step\": \"where to start\"}</assign> as soon as you know it. You decide how many big Rs you need. "
         "The thinking is already spread across B lanes, so one is often enough; give another its own new name "
         "whenever further operational distribution would help. The same name again reaches the same big R with "
-        "more work or a correction, even while it works. A big R knows only what you write to it, and it decides "
-        "its own workers. Do not assign again what the lane record shows is already assigned.\n"
+        "more work or a correction, even while it works. A big R reads your thinking as you write it, but its work is "
+        "what you assign to it; it may object or ask you back, and you may challenge it the same way you assign. "
+        "It decides its own workers. Do not assign again what the lane record shows is already assigned.\n"
         "Tools the execution side has:\n" + "\n".join(lines)
     )
 

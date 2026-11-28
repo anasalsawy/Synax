@@ -120,9 +120,10 @@ FEATURES = [
         ("each step publishes its rows to Crossing", FUS, "LiveFusion.publish", r"crossing\.publish\("),
         ("the session step publishes after every forward", HS, "HogwildSession.step", r"_fusion\.publish\("),
     ]),
-    ("B-R boundary: the mind reads lanes; execution reads execution, never the mind", (SRC + "shared_mind/sharing_policy.py", "can_read"), [
-        ("attention layout asks the policy", ATT, "SharedAttention.layout", r"can_read\("),
-        ("layer fusion and Crossing ask the same policy", FUS, "LiveFusion.prepare", r"can_read\("),
+    ("Sharing permissions: attention persona-wide; activation only along listed routes", (SRC + "shared_mind/sharing_policy.py", "can_inject"), [
+        ("attention layout asks the attention policy", ATT, "SharedAttention.layout", r"can_attend\("),
+        ("layer fusion and Crossing ask the activation policy", FUS, "LiveFusion.prepare", r"can_inject\("),
+        ("every claimed hand gets its lobe", HS, "HogwildSession.claim_hands", r"lobe_of\("),
         ("each lane keeps its own history region", HS, "HogwildSession.claim_hands", r"claim_lane\("),
     ]),
     ("L allocates B lanes, B lanes engage big Rs, big Rs spawn workers; calls pass one gate", (SRC + "brains/cognition.py", "CallGate.admit"), [

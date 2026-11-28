@@ -4,13 +4,12 @@ Two existing mechanisms, joined to HogwildSession's decode step:
 
 1. In-batch layer fusion (_cross_mix): at layers
    3/5/7 (CROSS_MIX_LAYERS) every row's last-token hidden
-   state moves part of the way toward a softmax-weighted mix of the rows it
-   may read in the same forward step (an additive mask built from
-   sharing_policy.can_read): the mind receives from the mind and from every
-   execution lane; a lane receives only from its own lane; a persona never
-   touches another's. Verifier rows publish but never receive activation
-   injection.
-2. Crossing (secondary) -- for readable hands that are NOT in this
+   state moves part of the way toward a softmax-weighted mix of the rows
+   allowed to steer it in the same forward step (an additive mask built from
+   sharing_policy.can_inject): only listed lobe-to-lobe routes carry anything,
+   C receives from no one, V from C only, and a persona never touches
+   another's. This channel is separate from attention.
+2. Crossing (secondary) -- for permitted senders that are NOT in this
    step: each row's fused hidden states are published to Crossing after the
    step, and the next step pulls in the mean of those outside hands'
    latest signals at a small scale
@@ -30,7 +29,7 @@ import torch.nn.functional as F
 
 from ..brains.crossing import Crossing
 from ..brains.model import INJECT_SCALE, _hf_layer_modules
-from .sharing_policy import can_read, is_verifier_hand
+from .sharing_policy import can_inject
 
 CROSS_MIX_LAYERS = (3, 5, 7)
 
@@ -38,7 +37,7 @@ CROSS_MIX_LAYERS = (3, 5, 7)
 def _cross_mix(last_hidden: torch.Tensor, *, scale: float, mask: torch.Tensor | None = None) -> torch.Tensor:
     """Softmax mix across the batch: ``last_hidden`` is [N, H], one row per
     hand in this step (its last-token hidden state); each row moves part of the
-    way toward a weighted average of the rows it may read, itself included.
+    way toward a weighted average of itself and the rows the mask lets in.
     """
     n = last_hidden.shape[0]
     if n < 2 and mask is None:
@@ -112,32 +111,32 @@ class LiveFusion:
         return task[0] if isinstance(task, tuple) else None
 
     def prepare(self, hands: list[int], names: list[str]) -> None:
-        """Fill this step's buffers: who may mix with whom (can_read, not an
-        unseen observer), and each row's Crossing input from the readable
-        hands outside this step."""
+        """Fill this step's buffers: whose activations may reach each row, from
+        this step (sharing_policy.can_inject, never an unseen observer) and,
+        through Crossing, from the permitted hands outside it."""
         st = self.session._st
         B = len(hands)
         bufs = self.buffers(B)
         personas = [self._persona(st.tasks[h]) for h in hands]
-        receive = torch.tensor([[h not in st.unseen and not is_verifier_hand(n)] for h, n in zip(hands, names)], dtype=torch.bool)
+
+        def may(sender: int, receiver: int) -> bool:
+            return (sender not in st.unseen and receiver not in st.unseen
+                    and can_inject(st.tasks[sender], st.lobes[sender], st.tasks[receiver], st.lobes[receiver]))
+
         mask = torch.full((B, B), float("-inf"))
         for a in range(B):
             mask[a, a] = 0.0
-            if not receive[a, 0]:
-                continue
             for b in range(B):
-                if b != a and can_read(st.tasks[hands[a]], st.tasks[hands[b]]) and hands[b] not in st.unseen:
+                if b != a and may(hands[b], hands[a]):
                     mask[a, b] = 0.0
         ext = torch.zeros(len(self.layers), B, self.hidden)
         on = torch.zeros(B, 1)
         in_step = set(names)
         live = self.session._name_to_hand
         for a in range(B):
-            if not receive[a, 0]:
-                continue
             vecs = []
             for other, oh in list(live.items()):
-                if other in in_step or oh in st.unseen or not can_read(st.tasks[hands[a]], st.tasks[oh]):
+                if other in in_step or not may(oh, hands[a]):
                     continue
                 sig = self.crossing.latest_ready(self._source(personas[a], other))
                 if sig is not None and isinstance(sig.payload, torch.Tensor):
@@ -145,6 +144,8 @@ class LiveFusion:
             if vecs:
                 ext[:, a] = torch.stack(vecs).mean(0)
                 on[a] = 1.0
+        # a row nothing may steer keeps exactly its own state
+        receive = ((mask == 0).sum(1, keepdim=True) > 1) | (on > 0)
         bufs["receive"].copy_(receive, non_blocking=True)
         bufs["mask"].copy_(mask, non_blocking=True)
         bufs["ext"].copy_(ext, non_blocking=True)

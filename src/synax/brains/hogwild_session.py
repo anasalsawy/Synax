@@ -2,8 +2,8 @@
 alive across every concurrent turn and lane on the box.
 
 Every hand (the mind's L/B/C/V and B lanes, each R lane's big R and workers)
-joins this one instance with its task, and sharing_policy.can_read decides what
-it may attend to. The lock is held per decode step, not per turn, so
+joins this one instance with its task and name, and sharing_policy decides what
+it may attend to and whose activations may reach it. The lock is held per decode step, not per turn, so
 independent callers' step loops interleave.
 
 The number of hands is fixed at construction (the attention buffers are
@@ -18,6 +18,7 @@ from typing import Any
 import torch
 
 from ..shared_mind.attention import SharedAttention, GraphDecoder
+from ..shared_mind.sharing_policy import is_verifier_hand, lobe_of
 
 
 def _last_logits_only() -> dict:
@@ -213,6 +214,7 @@ class HogwildSession:
             h = self._free_hands.pop(0)
             st.length[f"hand{h}"] = 0  # reclaim: previous occupant's content is gone
             st.tasks[h] = task
+            st.lobes[h] = lobe_of(name)
             st.unseen.discard(h)
             self._name_to_hand[name] = h
             return h
@@ -221,7 +223,6 @@ class HogwildSession:
         """Make this hand a one-way observer: it attends to its peers but
         no peer attends to it, and its content is dropped (not promoted to
         shared history) when it finishes."""
-        from ..shared_mind.sharing_policy import is_verifier_hand
         with self._lock:
             h = self._name_to_hand[name]
             if is_verifier_hand(name):
@@ -293,6 +294,7 @@ class HogwildSession:
                 h = self._free_hands.pop(0)
                 st.length[f"hand{h}"] = 0  # reclaim: previous occupant's content is gone
                 st.tasks[h] = task
+                st.lobes[h] = lobe_of(name)
                 st.unseen.discard(h)
                 self._name_to_hand[name] = h
                 hands.append(h)
@@ -324,6 +326,7 @@ class HogwildSession:
                 if self._fusion is not None:
                     self._fusion.forget(persona_id, name)
                 st.tasks[h] = None
+                st.lobes[h] = None
                 self._release_ctx_ref(st, h)
                 if persona_id is not None:
                     st.release_lane(task)  # before the persona slot: its history moves there

@@ -19,6 +19,8 @@ the old worker module.
 | Fresh clone of commit `b15218f`, old package blocked from import, CPU, `pytest -n 4 --timeout 400` | 47 passed in 227.98 s |
 | Import of server, serverless, engine, adapter and auth from that clone | no `sawii_persona` module loaded |
 | Fresh clone from GitHub at `5b1316c` (code identical to `b15218f`), same command | 47 passed in 235.22 s; SHA256SUMS OK |
+| Working tree with documents 7 and 8 applied, CPU, `pytest -n 4 --timeout 400` | 147 passed, 1 failed in 534.22 s: a 6 s test wait was too short under load (passed 3 of 3 alone); wait raised to 30 s |
+| Same tree after that change, `pytest -n 2 --timeout 400` | 148 passed in 425.04 s; `persona_check` 21 wired, 1 not wired, 4 missing |
 
 The tests run production code on a tiny random model with scripted words. They show wiring and
 boundaries, not model behaviour or GPU behaviour. `docker build` has not been run on this tree.
@@ -32,7 +34,7 @@ boundaries, not model behaviour or GPU behaviour. `docker build` has not been ru
 |---|---|---|
 | 1 Baseline | Partial | No latency or memory baseline. |
 | 2 Roles | Done on the box | Prompts and tool permissions for L, B, R, C, T. No host application here. |
-| 3 B-R boundary | Done on CPU | Attention, history, fusion and Crossing; non-interference and cross-persona tests. GPU paths unverified. |
+| 3 B-R relationship | Done on CPU | Documents 7 and 8: attention open both ways, activation routes enforced in fusion and Crossing, both channels tested apart. GPU paths unverified. |
 | 4 Shared cognition, dialogue | Partial | Sharing kept within the boundary. No typed objection channel; no test of semantic influence with a real model. |
 | 5 Verification, steering | Partial | Lane verifier and runtime record; steering not evaluated. |
 | 6 Concurrency | Partial | Concurrent lanes, duplicate suppression per response, cancellation, waiting for slots. Only paused lanes survive a restart. |
@@ -45,8 +47,8 @@ boundaries, not model behaviour or GPU behaviour. `docker build` has not been ru
 
 ## Next
 
-0. Owner's decisions on README section 8, starting with what R may see and who opens thinking lanes.
-1. Real model on the approved GPU service (needs the owner's go-ahead): do L, B lanes and big Rs
+0. Owner's decisions on README section 8.
+1. Real model on the serverless GPU service (go-ahead given 2026-11-28): do L, B lanes and big Rs
    write their blocks, are calls valid, is output coherent over long multi-turn sessions?
 2. Size context and hand caps for Cursor requests.
 3. Import from MISSING.md in the owner's order, adapted to this design. The product needs the host

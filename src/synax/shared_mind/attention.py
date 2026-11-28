@@ -7,8 +7,8 @@ Every patched attention layer keeps one preallocated K/V buffer split into regio
 hand. Keys are stored rotated by their index inside their region, so a region can sit at a
 different position for each hand without copying: the query is rotated by
 (query position - region start) instead (RoPE is relative). Hand h attends over
-[common, step_header, its task's other hands, sep, its own step]. Hands of other tasks
-are visible once their steps finish and move into ``common``.
+[finished history, step_header, the live hands it may attend to, sep, its own step].
+Who may attend to whom is shared_mind/sharing_policy.can_attend.
 
 Linear-attention layers (Qwen3.5/3.8) are left alone: each hand keeps its own recurrent
 state as one batch row of the model's normal cache.
@@ -20,7 +20,7 @@ import types
 import torch
 import torch.nn.functional as F
 
-from .sharing_policy import can_read, is_lane_task
+from .sharing_policy import can_attend, is_lane_task
 
 
 def _rope(x, cos, sin):
@@ -70,6 +70,7 @@ class SharedAttention:
         self.n = n_hands
         self.n_personas = n_personas
         self.tasks = list(tasks) if tasks is not None else [0] * n_hands
+        self.lobes: list = [None] * n_hands  # sharing_policy.lobe_of each live hand
         # Hands whose live region other hands cannot attend to (one-way
         # observers, e.g. a verifier): they still see everyone, nobody sees
         # them, and their content is never promoted to shared history.
@@ -97,7 +98,7 @@ class SharedAttention:
         self.prompt_len: dict[int, int] = {}
         self._ctx_promoted: set[str] = set()  # ctx regions already copied into history
         # Execution-lane history: finished content of one lane's hands, readable
-        # by that lane and by the persona's mind, never by another lane. A fixed
+        # by every hand of the persona while the lane lives. A fixed
         # reference-counted pool, like the persona slots. When the last holder
         # releases a lane its history moves into the persona's own history.
         self._lane_slot: dict = {}       # (persona_id, lane_key) -> slot
@@ -264,13 +265,13 @@ class SharedAttention:
             return f"lane{self._lane_slot[task]}"
         return self.common_region_for(persona)
 
-    def history_regions_visible(self, task) -> list[str]:
+    def history_regions_visible(self, task, lobe) -> list[str]:
         persona, _ = self._split_task(task)
         if persona is None:
             return ["common"]
+        if lobe is None:  # an unrecognised hand has no route
+            return []
         lanes = [f"lane{i}" for i in sorted(slot for t, slot in self._lane_slot.items() if t[0] == persona)]
-        if is_lane_task(task):  # execution's histories only -- never the mind's
-            return lanes
         return [self.common_region_for(persona)] + lanes
 
     def write_region(self, h):
@@ -328,16 +329,16 @@ class SharedAttention:
     def layout(self, h, T=1):
         """The regions hand h attends over, queried with its own activations.
 
-        Visibility is sharing_policy.can_read: the mind (L/B/C/V and B lanes)
-        reads the whole persona; execution reads every execution lane. Role
-        prompts stay local; private observers and other personas are excluded.
+        Visibility is sharing_policy.can_attend: a hand reads the whole persona.
+        Role prompts stay local; private observers and other personas are
+        excluded.
         """
-        task_h = self.tasks[h]
+        task_h, lobe_h = self.tasks[h], self.lobes[h]
         peers = [p for p in range(self.n) if p != h and self.tasks[p] is not None and p not in self.unseen
-                 and can_read(task_h, self.tasks[p])]
+                 and can_attend(task_h, lobe_h, self.tasks[p], self.lobes[p])]
         # V: each peer's latest screen sits right before that peer's live step, so L and
         # same-task hands hold the visual state of every tab they can see.
-        names = self.history_regions_visible(task_h)
+        names = self.history_regions_visible(task_h, lobe_h)
         if h in self.ctx_of:
             names.append(self.ctx_of[h])  # this hand's group's shared prompt prefix, written once
         names.append("step_header")

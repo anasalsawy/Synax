@@ -84,7 +84,8 @@ class PersonaInferenceInterface:
     One process, one copy of the weights, many personas, and within each many
     concurrent R lanes. Every hand is persona-scoped: the mind is
     (persona_id, "*"), a lane is (persona_id, lane_key). What may flow between
-    them is shared_mind/sharing_policy.can_read; nothing crosses personas.
+    them is shared_mind/sharing_policy (attention and activation, decided
+    separately); nothing crosses personas.
     ``self._lanes`` holds the lanes live in this process, ``self.registry``
     their durable records.
     """
@@ -115,8 +116,8 @@ class PersonaInferenceInterface:
         # is marked done; may be async. Its failures never fail the lane. This
         # class itself imports no memory system.
         self.on_lane_finished = on_lane_finished
-        # One history region per live execution lane (the B-R boundary keeps
-        # lane history apart from the mind's). Sized to hold a finished hand.
+        # One history region per live execution lane (a running lane's history
+        # is kept apart until it ends). Sized to hold a finished hand.
         # Enough regions that hand slots, not this pool, limit how many R lanes
         # run at once (a lane needs two hands); the pool's total size stays that
         # of four persona histories, but no region is smaller than one hand.
@@ -606,7 +607,7 @@ class PersonaInferenceInterface:
 
         All hands register under this persona only: the mind as
         task=(persona_id, "*"), each R lane as (persona_id, lane_key).
-        What may flow between them is sharing_policy.can_read.
+        What may flow between them is shared_mind/sharing_policy.
 
         Afterwards, in the background, C scores each of those allocations
         (``score_log``).

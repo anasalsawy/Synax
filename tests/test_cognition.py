@@ -264,7 +264,7 @@ async def test_b_assigns_r_calls_l_speaks_and_receipts_return_to_the_same_lane()
             assert "Your part: open the notes" in seen["1.R1.r1"][0]
             for name, text in lane.items():
                 assert "read notes.txt" in text, name
-                assert "secret budget" not in text and "9000" not in text, name  # the B-R boundary
+                assert "secret budget" not in text and "9000" not in text, name  # R is told its lane's work
             for name, text in seen.items():
                 role = name.rsplit(".", 1)[-1]
                 has_defs = "<tools></tools> XML tags" in text[0]
@@ -384,7 +384,7 @@ async def test_cancelling_a_turn_frees_every_hand():
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(180)
+@pytest.mark.timeout(400)  # slow on CPU: many hands, each reading the whole persona
 async def test_more_work_than_slots_waits_for_room_and_none_is_dropped():
     def script(role, context):
         if role == "B" and b_decides(context):
@@ -693,10 +693,23 @@ async def test_b_corrects_a_running_lane_and_lanes_and_verifiers_can_answer_back
         return "ok"
 
     it = await start(script)
+    order: list[str] = []
+    request = it._scheduler._request
+
+    async def traced(name, ids, *, is_prefill):
+        order.append(name)
+        return await request(name, ids, is_prefill=is_prefill)
+
+    it._scheduler._request = traced
     try:
         await collect(it, l_budget=600)
         await idle(it)
         assert lanes(it) == ["R1"]
+        # neither side waits for the other: B goes on writing after big R starts, and the reverse
+        b_at = [i for i, n in enumerate(order) if n == "1.T1.B"]
+        r_at = [i for i, n in enumerate(order) if n == "1.R1.big"]
+        assert r_at[0] < b_at[-1] and b_at[0] < r_at[-1]
+        assert sum(r_at[0] < i < b_at[-1] for i in b_at) > 20 and sum(r_at[0] < i < b_at[-1] for i in r_at) > 20
         state = it._exec_lanes[(1, "R1")]
         assert [a.task for a in state.assignments] == ["count the files", "count folders too"]
         assert hands(it, "R1") == {"big", "v_live"}           # the same big R, still at work
@@ -866,7 +879,7 @@ async def test_pause_resume_and_stop_work_on_lanes_led_by_a_big_r(tmp_path):
     it.on_lane_finished = lambda pid, key, state: finished.append((key, state))
     try:
         async def running(key):
-            for _ in range(600):
+            for _ in range(3000):  # up to 30 s: a loaded CPU starts hands slowly
                 if f"1.{key}.big" in it._scheduler.live:  # it has started writing
                     return
                 await asyncio.sleep(0.01)
