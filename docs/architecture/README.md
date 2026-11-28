@@ -8,15 +8,8 @@ reference for the approved design. The owner's documents are kept verbatim in
 ## 1. Order of authority
 
 1. The owner's latest instruction.
-
-[`source/06-synax-master-architecture.pdf`](source/06-synax-master-architecture.pdf) (the Synax
-book, received 2026-11-28 after documents 1-5) states the intended design. The code was written
-from documents 1-5 and has not been changed to match it. Where they differ is listed in section 8;
-each waits for the owner's decision, because the book says an architectural law changes only with
-the owner's explicit approval.
-
 2. [`source/05-dynamic-lane-allocation.md`](source/05-dynamic-lane-allocation.md) (2026-11-28, the
-   newest): who decides how many lanes and workers there are, and that this is authority, not
+   newest of documents 1-5): who decides how many lanes and workers there are, and that this is authority, not
    isolation. It overrides anything older on those two points (B opening its own lanes, a fixed
    number of workers, lanes private from one another).
 3. [`source/02-distributed-cognitive-capacity.md`](source/02-distributed-cognitive-capacity.md).
@@ -30,6 +23,12 @@ the owner's explicit approval.
    validation and rollback.
 
 Older text in `sawii-persona` that disagrees is superseded; it was not brought into this repository.
+
+[`source/06-synax-master-architecture.pdf`](source/06-synax-master-architecture.pdf) (the Synax
+book, received 2026-11-28 after documents 1-5) states the intended design. The code was written
+from documents 1-5 and has not been changed to match it. Where they differ is listed in section 8;
+each waits for the owner's decision, because the book says an architectural law changes only with
+the owner's explicit approval.
 
 ## 2. Who decides what
 
