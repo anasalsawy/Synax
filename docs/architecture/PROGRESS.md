@@ -1,6 +1,6 @@
 # Implementation progress
 
-Last updated 2026-11-28. Pushed to `anasalsawy/Synax` (public, owner's choice). Not deployed. Nothing has run on a GPU, a trained model or inside Cursor.
+Last updated 2026-11-28. Pushed to `anasalsawy/Synax` (public, owner's choice). Not deployed. Nothing has run on a GPU or inside Cursor. One small real model has run on CPU (below).
 
 ## This repository
 
@@ -28,6 +28,27 @@ boundaries, not model behaviour or GPU behaviour. `docker build` has not been ru
 `tools/persona_check.py`: 21 wired, 1 code but not wired (V screen and C constraints inputs),
 4 missing (host application, interrupt, voice calls, initiative).
 
+## Real-model run, 2026-11-28 (CPU)
+
+Code `f9dbeaf` behind its own HTTP server, tool calls really executed in a local folder, one 8-turn
+session. Model Qwen3-0.6B, **not** the target 32B; 2 cores; loaded in bf16, hash embedder, reduced
+size limits (harness settings, no code change).
+
+| Run | Tool calls | Turns done correctly | Time per request |
+|---|---|---|---|
+| A: as the code is (model thinking on) | 0 | 0 of 8 | 44-171 s |
+| B: thinking switched off by the harness | 3, all `list_files`, valid and executed | 0 of 8 | 14-147 s |
+| Control: same model alone, no Synax, thinking off | 1 (`write_file`, invented content) | 2 of 8 | 4-10 s |
+
+- Wrong service secret: 401.
+- B: one B `<assign>` opened an R lane, its big R called the tool, and the result returned. No
+  `<b_lane>` and no `<spawn>` was written in either run.
+- Defect: with a thinking model, L's raw `<think>` text reaches the user (run A).
+- Defect or model weakness, not yet separated: L repeated one earlier answer across turns, and in
+  run B claimed `summary.txt` had been created when it had not. C objected on later turns but
+  nothing stopped the claim.
+- Memory search results injected into B repeated earlier wrong answers back to it.
+
 ## Mandate phases
 
 | Phase | Status | Detail |
@@ -41,7 +62,7 @@ boundaries, not model behaviour or GPU behaviour. `docker build` has not been ru
 | 7 Feature matrix | Started | MISSING.md is the inventory. |
 | 8 Remove obsolete | Done for this tree | Except one unused path inside the attention engine. |
 | 9 Cursor adapter | Partial | Chat Completions with streaming, tool calls and results tested in process. Responses API absent. |
-| 10 Deploy | Not started | |
+| 10 Deploy | Blocked | No RunPod access from the build session. |
 | 11 Verify in Cursor | Not started | Context caps are a likely blocker. |
 | 12 Handoff | Not started | |
 
