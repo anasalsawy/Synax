@@ -14,12 +14,17 @@ the old worker module.
 
 ## Test record
 
-TESTROW
+| Run | Result |
+|---|---|
+| Fresh clone of commit `b15218f`, old package blocked from import, CPU, `pytest -n 4 --timeout 400` | 47 passed in 227.98 s |
+| Import of server, serverless, engine, adapter and auth from that clone | no `sawii_persona` module loaded |
+
 
 The tests run production code on a tiny random model with scripted words. They show wiring and
 boundaries, not model behaviour or GPU behaviour. `docker build` has not been run on this tree.
 
-CHECKROW
+`tools/persona_check.py`: 21 wired, 1 code but not wired (V screen and C constraints inputs),
+4 missing (host application, interrupt, voice calls, initiative).
 
 ## Mandate phases
 
@@ -40,7 +45,7 @@ CHECKROW
 
 ## Next
 
-0. Owner's answer: may R read the mind's attention (document 5 vs documents 1 and 3)?
+0. Owner's decisions on README section 8, starting with what R may see and who opens thinking lanes.
 1. Real model on the approved GPU service (needs the owner's go-ahead): do L, B lanes and big Rs
    write their blocks, are calls valid, is output coherent over long multi-turn sessions?
 2. Size context and hand caps for Cursor requests.

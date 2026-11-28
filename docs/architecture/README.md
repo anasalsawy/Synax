@@ -8,6 +8,13 @@ reference for the approved design. The owner's documents are kept verbatim in
 ## 1. Order of authority
 
 1. The owner's latest instruction.
+
+[`source/06-synax-master-architecture.pdf`](source/06-synax-master-architecture.pdf) (the Synax
+book, received 2026-11-28 after documents 1-5) states the intended design. The code was written
+from documents 1-5 and has not been changed to match it. Where they differ is listed in section 8;
+each waits for the owner's decision, because the book says an architectural law changes only with
+the owner's explicit approval.
+
 2. [`source/05-dynamic-lane-allocation.md`](source/05-dynamic-lane-allocation.md) (2026-11-28, the
    newest): who decides how many lanes and workers there are, and that this is authority, not
    isolation. It overrides anything older on those two points (B opening its own lanes, a fixed
@@ -168,3 +175,19 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
 - The host application is not in this repository and is not converted ([MISSING](../MISSING.md)).
 - Responses API, structured outputs, audio interfaces: not added or not verified.
 - Role-specific activation steering, and mandate phases 7-12: not done.
+
+## 8. Where the code differs from the Synax book
+
+| Topic | Book | Code today | State |
+|---|---|---|---|
+| Who opens thinking lanes | B distributes substantive dimensions into lanes, recursively (B-01, P03) | Only L opens B lanes (document 5) | Owner decides |
+| What R may see | Global attention and activation sharing within persona and responsibility boundaries; the latest direction supersedes earlier no-incoming-route exceptions (P05, chapters 6 and 17) | R receives nothing from the mind | Owner decides |
+| Small r workers | Three per task is the established default, not a maximum (chapters 4 and 8) | No number; the big R decides (owner, 2026-11-28) | Owner decides |
+| R thinking lanes | A third expansion dimension, separate from sessions and workers (P08) | Not built | Missing |
+| C and V in the fabric | C takes part in global sharing; no earlier isolated C (chapter 5) | C and V attend to others and are attended to, but receive no activation injection | Differs |
+| Effects | Effect ledger, reconciliation of unknown outcomes (chapter 8) | Identical calls deduplicated within one response | Partial |
+| Boards and durable state | Conversation Board, Execution Blueprint, Execution Sketchpad; state survives workers (chapter 10, P14) | B's two boards and the log; lane state is lost on restart | Partial |
+| Learning | Validated adapter updates with rollback (chapter 12, P12) | Scores are recorded and read back; no weight updates | Missing |
+| External interface | Chat Completions and Responses, structured outputs, audio through its own interface (chapter 13) | Chat Completions | Partial |
+| Applications | Four native surfaces complete real tasks (chapter 15) | None in this repository | Missing |
+
