@@ -361,6 +361,10 @@ class BigRound:
                       inbox: asyncio.Queue | None) -> None:
         host = self.host
 
+        label_as = getattr(host._session, "label_as", None)
+        if label_as is not None and name.startswith("big") and self.state.assignments:
+            label_as(self._hand(name), f"R, on {self.state.assignments[-1].task}")
+
         async def claim() -> None:
             await run_group_on_session(
                 host._session, (name,), {name: prompt}, {name: budget}, host.hf.tokenizer,

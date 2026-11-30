@@ -1,6 +1,7 @@
 # Implementation progress
 
-Last updated 2026-11-28. Pushed to `anasalsawy/Synax` (public, owner's choice). Not deployed. Nothing has run on a GPU or inside Cursor. One small real model has run on CPU (below).
+Last updated 2026-11-30. `anasalsawy/Synax` is public (owner's choice); the newest work is local and
+not pushed. Production is unchanged. The unified engine (below) has run on CPU only.
 
 ## This repository
 
@@ -152,6 +153,49 @@ Waiting for the owner: GPU approval to run `training/validate_live.py` on the 32
 approval for any training; the number of comparison configurations (four on record, five mentioned);
 whether the B and R steering routes and C-only strong steering are as intended.
 
+## Unified engine, 2026-11-30 (CPU only; no GPU spend; local, not pushed)
+
+Owner's instructions: `source/09-unified-architecture.md`, `source/10-performance-requirements.md`.
+Parts, defaults and limits: `neural_communication.md`.
+
+- Built: learned gate and bridge at every layer in the live engine and the training forward; automatic
+  detectors and their calibration; the gate, directed attention and coverage inside the segment
+  kernel; one offer per sender and layer; prompts read in pieces between steps; verification beside
+  the reply; one validation script (`training/validate_unified.py`).
+- Served defaults changed: continuous sharing, C's `VERIFY:` lines, automatic recovery nudges and 16
+  mark slots are on.
+- Found and fixed while testing: an out-of-memory kill of CPU training when run beside the tests;
+  three faults in the validation script (hidden-verifier control, model name, hand sizes).
+
+Training of the gate and bridge on Qwen3-0.6B (CPU, 125 steps, 40 minutes, held-out validation set):
+
+| Task | Untrained | Trained |
+|---|---|---|
+| Fact passed from another hand | 5/12 | 12/12 |
+| Own answers kept beside peers | 4/9 | 6/9 |
+| Correction taken from C | 0/6 | 1/6 |
+| Disposition influence | 3/3 | 2/3 |
+
+Training forward only; correction and influence are not working at this size and length. Detectors on
+the same model, 8 held-out sentences per kind: contradiction 5/8, requirement 8/8, discovery 8/8,
+with 0, 2 and 1 false alarms in 27.
+
+## Finished, labelled thoughts, 2026-11-30 night (CPU only; no GPU spend; local, not pushed)
+
+Owner: "Implement whatever does what I need to the best of states without adding latency", with one
+speaking lobe, silent workers and several thinking lanes sharing one task taken into account.
+Every lobe now reads finished, labelled pieces by default (`neural_communication.md` has the design,
+the table and what is not shown). Qwen3-0.6B: own answers 10/12 and 8/12 (nothing shared 11/12,
+9/12), shared facts 8/8 and 8/8. Trained gate or bridge weights were trained on live reading.
+Activation: the bridge stays silent untrained; nothing was removed.
+Full suite on this tree (CPU, `pytest -n 2 --timeout 400`, without `test_validate_unified.py`):
+408 passed, 1 failed in 632 s; the failure (a test that builds the attention object by hand) was
+fixed and its file and the framing tests re-run, 14 passed. A deadlock found on the way (framing text
+encoded under a lock already held) is fixed. `persona_check`: 21 wired, 1 code not wired, 4 missing
+(its priority check now follows the scheduler's new function). Step time on Qwen3-0.6B with three
+hands: 167 ms with framing, 173 ms without (20 steps, CPU). `training/validate_unified.py` does not
+turn framing on yet.
+
 ## Mandate phases
 
 | Phase | Status | Detail |
@@ -171,9 +215,10 @@ whether the B and R steering routes and C-only strong steering are as intended.
 
 ## Next
 
-0. Owner's decisions on README section 8.
-1. Owner's decision on activation sharing for the 32B model (off, weaker, or trained first; see
-   the GPU run and `training/README.md`), then the 8-turn test again.
+0. Owner's approval to push this branch (not `main`) and to run `training/validate_unified.py` once on
+   the 32B.
+1. Decide from its numbers what ships; nothing is deployed before it.
 2. Size context and hand caps for Cursor requests.
 3. Import from MISSING.md in the owner's order, adapted to this design. The product needs the host
    application and accounts first.
+4. Owner's decisions on README section 8.

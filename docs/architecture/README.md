@@ -8,7 +8,12 @@ reference for the approved design. The owner's documents are kept verbatim in
 ## 1. Order of authority
 
 1. The owner's latest instruction.
-   Most recent, on sharing: [`source/08-br-amendment.md`](source/08-br-amendment.md) (2026-11-28:
+   Most recent: [`source/09-unified-architecture.md`](source/09-unified-architecture.md) (2026-11-30:
+   one engine with continuous attention and activation sharing, directed communication, steering, C's
+   authority, verification and automatic detection; the definitive target) and
+   [`source/10-performance-requirements.md`](source/10-performance-requirements.md) (2026-11-30: seven
+   mandatory speed requirements). Their state is in [`neural_communication.md`](neural_communication.md).
+   On sharing routes: [`source/08-br-amendment.md`](source/08-br-amendment.md) (2026-11-28:
    B and R share attention both ways, no activation injection between them), then
    [`source/07-neural-communication.md`](source/07-neural-communication.md) (activation routes; its
    B-R attention restriction is superseded by 08).
@@ -92,8 +97,13 @@ Role instructions stay private to the hand that was given them. Nothing crosses 
   running big R), R's `OBJECT:` / `CLARIFY:` lines into the B lane that gave the work, C's objections
   into B, each lane verifier's into its big R. Neither side waits for the other.
 
-**Directed attention and steering on demand** (opt-in, off by default; details in
-[`neural_communication.md`](neural_communication.md)):
+**Continuous sharing** (on in the served runtime; details in
+[`neural_communication.md`](neural_communication.md)). At every layer, a learned gate bounds how much of
+a hand's attention goes to words that are not its own, and a learned bridge carries a bounded change
+along the activation routes above. The bridge replaces the fixed mix of `shared_mind/fusion`, which
+remains for sessions without it. Neither widens a route, and nobody writes a message for either.
+
+**Directed attention, automatic detection and steering on demand:**
 
 - `can_direct`: who may draw whose attention to a span it can already read. L to B; C to L, B, R, r
   and V; B to L, B, R and r; R to L, B, R and its own workers; workers within their lane. V directs
@@ -127,7 +137,10 @@ whole mind, including B's words and the stored conversation once it enters histo
 | Concern | Where |
 |---|---|
 | Sharing rules (both channels) | `src/synax/shared_mind/sharing_policy.py` |
-| Attention, lane history regions | `shared_mind/attention.py` |
+| Attention, lane history regions | `shared_mind/attention.py`, fused kernel `shared_mind/segattn.py` |
+| Continuous sharing: gate, bridge, weights file | `shared_mind/unified.py`, `shared_mind/bridge_live.py` |
+| Automatic detection | `shared_mind/detectors.py`, `training/calibrate_detectors.py` |
+| Training and the one GPU validation | `training/train_unified.py`, `training/validate_unified.py` |
 | Activation fusion, Crossing | `shared_mind/fusion.py`, `brains/crossing.py` |
 | Hand slots | `brains/hogwild_session.py` |
 | Control blocks, call gate, lane state, runtime record, laws | `brains/cognition.py` |
@@ -153,7 +166,10 @@ Settings (environment): `PERSONA_MAX_HANDS` 14, `PERSONA_HAND_CAP` 2048, `PERSON
 `PERSONA_LANE_BUDGET` 600, `PERSONA_ADMIT_TIMEOUT` 300 s, `PERSONA_SPAWN_BREAKER` 64,
 `PERSONA_L_ALLOCATION_BUDGET` 400, `PERSONA_C_SCORING` 1, `PERSONA_SCORE_BUDGET` 200,
 `PERSONA_SCORE_LOG`, `PERSONA_FUSION` 1, `PERSONA_SEGATTN`, `PERSONA_STORE_DIR`,
-`PERSONA_UNIFIED_MODEL`.
+`PERSONA_UNIFIED_MODEL`, `PERSONA_UNIFIED` 1, `PERSONA_UNIFIED_WEIGHTS` (untrained without it),
+`PERSONA_PEER_FRAMING` 1, `PERSONA_LIVE_LOBES` (none),
+`PERSONA_N_PINS` 16, `PERSONA_AUTO_STEER` and `PERSONA_VERIFICATION` (1 with continuous sharing),
+`PERSONA_CUDA_GRAPH` 1, `PERSONA_PREFILL_CHUNK` 512.
 
 ## 6. Decisions taken where sources conflict or are silent (owner may overrule)
 
@@ -199,7 +215,7 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
 - A lane report that contains no call may not be spoken by L in the same response.
 - The host application is not in this repository and is not converted ([MISSING](../MISSING.md)).
 - Responses API, structured outputs, audio interfaces: not added or not verified.
-- Directed attention, the peer reader and steering are built and tested for mechanics on CPU only;
+- Continuous sharing, directed attention, detection and steering are built and tested on CPU only;
   none is validated on the target model ([`neural_communication.md`](neural_communication.md)).
   Mandate phases 7-12: not done.
 

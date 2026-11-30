@@ -153,7 +153,8 @@ FEATURES = [
         ("group writes the common prefix once", HG, "run_group_on_session", r"to_thread\(share,"),
     ]),
     ("L speaks first (nothing waits ahead of L)", (HG, "_run_roles_independently"), [
-        ("scheduler gives L priority by role name", HS, "HogwildScheduler._request", r"rsplit\(\"\.\", 1\)"),
+        ("scheduler gives L priority by role name", HS, "HogwildScheduler._first", r"rsplit\(\"\.\", 1\)"),
+        ("every request is checked for it", HS, "HogwildScheduler._request", r"self\._first\("),
         ("interface marks L as the priority role", II, "PersonaInferenceInterface.__init__", r"HogwildScheduler\(.*priority_names=\{\"L\"\}"),
     ]),
     ("Private role instructions (peers see generated tokens only)", (HS, "HogwildSession.set_prompt_len"), [

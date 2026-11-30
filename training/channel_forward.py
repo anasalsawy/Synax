@@ -12,7 +12,12 @@ takes every sharing decision from the engine itself:
               live engine the same way) over a mask built from
               sharing_policy.can_inject, at the chosen layers, on decode steps
 
-tests/test_comprehension.py holds it to the live engine's logits.
+With ``unified`` (shared_mind/unified), attention is gated as the engine gates it
+(the engine's own decode_plan says which keys are peers') and activation goes
+through the bridge instead of the fixed mix.
+
+tests/test_comprehension.py holds it to the live engine's logits, and
+tests/test_unified.py does for the unified weights.
 
 Not covered: Crossing (the secondary signal from hands outside a step; every
 example keeps all live hands in the step), promotion of a hand while others are
@@ -33,6 +38,7 @@ from synax.shared_mind.fusion import _cross_mix
 from synax.shared_mind.peer_reader import KINDS, lobe_index
 from synax.shared_mind.sharing_policy import can_inject, lobe_of
 from synax.shared_mind.signals import Signals
+from synax.shared_mind.unified import gated_softmax
 
 PERSONA = 1
 FUSE_SCALE = 0.35  # the engine's default (PERSONA_FUSE_SCALE)
@@ -82,6 +88,8 @@ class Plan:
         self.bias: dict[tuple[int, int], float] = {}      # (query token, key token) -> directed bias
         self.peer_reads: dict[int, list] = {}             # query token -> [(rotation, [(key, bias, kind)])]
         self.lobe_of_token: dict[int, int] = {}
+        peers_keys: dict[int, list[int]] = {}             # query token -> keys the gate limits
+        marked: set[int] = set()                          # query tokens written under an open signal
         ids: list[int] = []
         key_rot: list[int] = []        # rotation of each token's stored key = index in its region
         bufmap: dict[int, int] = {}    # buffer slot -> token
@@ -161,6 +169,17 @@ class Plan:
                             seen.append(mine_here)
                         col += width
                     self.reads[token] = (rots, seen)
+                    if st.gate is not None and st.reader is None:
+                        theirs = st.gate_plan[0][b, 0, 0, 0].tolist()
+                        col, keys = 0, []
+                        for start, width in regions:
+                            keys += [bufmap[start + off] for off in range(width)
+                                     if theirs[col + off] and readable[col + off]]
+                            col += width
+                        mine_set = {k for part in seen for k in part}
+                        peers_keys[token] = [k for k in keys if k in mine_set]
+                        if bool(st.gate_plan[2][b, 0]):
+                            marked.add(token)
                     if st.reader is not None and attention:
                         self.peer_reads[token] = self._peers(st, st.peer, b, base, bufmap, unreadable)
             for h, toks in zip(hands, new):
@@ -211,6 +230,11 @@ class Plan:
         if pending:
             raise ValueError("a directive's words were never written")
         self._tables(len(ids))
+        N = len(ids)
+        self.theirs = torch.zeros(N, N, dtype=torch.bool)
+        for q, keys in peers_keys.items():
+            self.theirs[q, keys] = True
+        self.marked = torch.tensor([t in marked for t in range(N)])
 
     @staticmethod
     def _peers(st, plan, b, base, bufmap, unreadable) -> list:
@@ -264,7 +288,7 @@ class ChannelModel:
     """The frozen model with both channels differentiable. ``close()`` restores it."""
 
     def __init__(self, model, *, n_hands: int = 4, cap: int = 512, fuse_scale: float = FUSE_SCALE,
-                 layers=None, mix=_cross_mix, save_memory: bool = False, reader=None):
+                 layers=None, mix=_cross_mix, save_memory: bool = False, reader=None, unified=None):
         """``layers``: where activations are mixed (None = every layer, as the engine does).
         ``save_memory`` recomputes each layer's attention during the backward pass instead of keeping it."""
         lm = model.model.language_model if hasattr(model.model, "language_model") else model.model
@@ -276,11 +300,17 @@ class ChannelModel:
         self.st = SharedAttention(model, n_hands=n_hands, n_personas=1, persona_common_cap=cap,
                                   common_cap=8, static_cap=8, hand_cap=cap, n_pins=4, pin_cap=32)
         self.st.reader = reader  # a PeerReader: peers are read beside local attention, with gradients
+        if unified is not None and reader is not None:
+            raise ValueError("a peer reader and the unified gate both decide what peers get; name one")
+        self.unified = unified
+        self.st.gate = None if unified is None else unified.gate
         for attn in attns:
             attn.forward = self._attention(attn)
         modules = _hf_layer_modules(model)
         self.layers = tuple(range(len(modules))) if layers is None else tuple(layers)
-        self._hooks = [modules[i].register_forward_hook(self._mix) for i in self.layers]
+        hook = self._mix if unified is None else None
+        self._hooks = [modules[i].register_forward_hook(hook or functools.partial(self._bridge, i))
+                       for i in self.layers]
 
     def close(self) -> None:
         for attn, forward in self._orig:
@@ -319,7 +349,12 @@ class ChannelModel:
         scores = scores * attn.scaling
         if plan.local_bias is not None:  # directed attention
             scores = scores + plan.local_bias.to(q.device)[None, :, None, :]
-        p = torch.softmax(scores, -1).to(v.dtype)
+        if st.gate is None:
+            p = torch.softmax(scores, -1).to(v.dtype)
+        else:
+            dev = q.device
+            limit = st.gate.limit(attn.layer_idx, x[0], plan.token_lobes.to(dev), plan.marked.to(dev))
+            p = gated_softmax(scores, plan.theirs.to(dev)[None, :, None, :], limit[None, :, None, None]).to(v.dtype)
         out = torch.einsum("kqgl,kld->qkgd", p, v).reshape(1, N, -1)
         if st.reader is not None and plan.peer_slot is not None and st.reader.has(attn.layer_idx):
             out = out + self._peers(attn, plan, q, k, v, x, cos, sin).to(out.dtype)
@@ -360,6 +395,26 @@ class ChannelModel:
         if not index:
             return None
         # a token is mixed from the layer's own output only, so one write is enough
+        h = h.index_copy(1, torch.tensor(index, device=h.device), torch.cat(values)[None].to(h.dtype))
+        return (h,) + tuple(output[1:]) if isinstance(output, tuple) else h
+
+    def _bridge(self, li, _module, _inp, output):
+        """The engine's bridge (bridge_live.LiveBridge) over each decode step of the plan."""
+        plan = self.plan
+        h = output[0] if isinstance(output, tuple) else output
+        index, values = [], []
+        for tokens, mask in plan.steps:
+            allowed = (mask == 0) & ~torch.eye(len(tokens), dtype=torch.bool)
+            if not bool(allowed.any()):
+                continue
+            states = h[0, tokens]
+            lobes = plan.token_lobes[tokens].to(h.device)
+            new = self.unified.bridge(li, states, states, allowed.to(h.device), lobes, lobes)
+            receive = allowed.any(1)
+            index += [t for t, r in zip(tokens, receive) if r]
+            values.append(new[receive.to(h.device)])
+        if not index:
+            return None
         h = h.index_copy(1, torch.tensor(index, device=h.device), torch.cat(values)[None].to(h.dtype))
         return (h,) + tuple(output[1:]) if isinstance(output, tuple) else h
 

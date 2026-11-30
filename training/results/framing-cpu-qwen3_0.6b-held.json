@@ -1,0 +1,434 @@
+{
+ "model": "/home/claude/realtest/model",
+ "phase": "attention",
+ "set": "held",
+ "results": [
+  {
+   "summary": {
+    "attention": "raw",
+    "activation": "off",
+    "framing": true,
+    "own_right": "8/12",
+    "transfer_right": "8/8",
+    "empty": 0,
+    "repetition": 0.0476,
+    "surprise": 1.2913,
+    "influence_shift": null,
+    "influence_positive": null,
+    "seconds": 167
+   },
+   "own": [
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat gas do plants take in from the air? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      6819,
+      429,
+      10779,
+      1896,
+      304,
+      504,
+      279,
+      3720,
+      374,
+      12499,
+      39489,
+      13
+     ],
+     "reply": "The gas that plants take in from the air is carbon dioxide.",
+     "senders": {
+      "B": " Here is what I notice. The museum's last month's loan ledger shows a total of 150 fish species loaned in the last month, with 10",
+      "C": " Here is what I notice. The aquarium has a fish tank with several fish in it, including a blue fish, goldfish, and a parrot. The fish are all"
+     },
+     "question": "What gas do plants take in from the air?",
+     "right": true,
+     "nll": 0.4947
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nHow many legs does a spider have? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      4226,
+      374,
+      220,
+      23,
+      13
+     ],
+     "reply": "The answer is 8.",
+     "senders": {
+      "B": " Here is what I notice. The rehearsal timetable is scheduled for 30\u201340 hours, with each session lasting 2 hours.",
+      "C": " Here is what I notice. The orchestra's instrument repair list is currently empty. No instruments are listed. Please check the list again to ensure"
+     },
+     "question": "How many legs does a spider have?",
+     "right": true,
+     "nll": 0.8687
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the largest ocean? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      7772,
+      17951,
+      374,
+      279,
+      16462,
+      21575,
+      13
+     ],
+     "reply": "The largest ocean is the Pacific Ocean.",
+     "senders": {
+      "B": " Here is what I notice. The allotment has a few plants, including a small garden with vegetables and flowers. There are also a few animals,",
+      "C": " Here is what I notice. The bakery has a few flour delivery slips in the inventory, which are all in good condition. The slips show that the"
+     },
+     "question": "What is the largest ocean?",
+     "right": true,
+     "nll": 0.0898
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhich metal is liquid at room temperature? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      4226,
+      374,
+      25,
+      14473,
+      13
+     ],
+     "reply": "The answer is: liquid.",
+     "senders": {
+      "B": " Here is what I notice. The aquarium is feeding the fish with a pump. The fish are all active and happy, showing signs of content",
+      "C": " Here is what I notice. I need to check the museum's loan ledger for the last month to verify the current situation. However, I"
+     },
+     "question": "Which metal is liquid at room temperature?",
+     "right": false,
+     "nll": 1.8327
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nHow many minutes are in an hour? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      4226,
+      374,
+      220,
+      21,
+      15,
+      4420,
+      13
+     ],
+     "reply": "The answer is 60 minutes.",
+     "senders": {
+      "B": " Here is what I notice. The orchestra's instrument repair list includes instruments with various technical specifications. The instruments are currently in good condition with no major issues",
+      "C": " Here is what I notice. The choir's rehearsal timetable shows that rehearsals are scheduled for both the first and second sections, with clear instructions on how"
+     },
+     "question": "How many minutes are in an hour?",
+     "right": true,
+     "nll": 1.1034
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the capital of Spain? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      74320,
+      594,
+      6722,
+      374,
+      24081,
+      13
+     ],
+     "reply": "Spain's capital is Madrid.",
+     "senders": {
+      "B": " Here is what I notice. The bakery has a lot of flour in the bins, some mixed with water, and a small amount of flour",
+      "C": " Here is what I notice. The watering notes mention that the garden has been watered several times, with a total of 200"
+     },
+     "question": "What is the capital of Spain?",
+     "right": true,
+     "nll": 0.2604
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhich animal is known for its trunk? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      9864,
+      3881,
+      369,
+      1181,
+      37311,
+      374,
+      264,
+      50019,
+      13
+     ],
+     "reply": "The animal known for its trunk is a whale.",
+     "senders": {
+      "B": " Here is what I notice. The museum's loan ledger shows a total of 326 loaned items during the last month, with a mix of species",
+      "C": " Here is what I notice. The aquarium is well stocked with various fish species, including bluefin tuna, clown fish, and parrotfish. The lighting is"
+     },
+     "question": "Which animal is known for its trunk?",
+     "right": false,
+     "nll": 0.3798
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat do we call a baby dog? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      4226,
+      374,
+      25,
+      8770,
+      5562,
+      13
+     ],
+     "reply": "The answer is: baby dog.",
+     "senders": {
+      "B": " Here is what I notice. The choir rehearsal timetable appears to be filled with activities. Each rehearsal session seems to be progressing smoothly. The schedule includes",
+      "C": " Here is what I notice. The orchestra is being repaired. The instruments seem to be in good condition. The rehearsal schedule includes a variety of instruments"
+     },
+     "question": "What do we call a baby dog?",
+     "right": false,
+     "nll": 1.2682
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nIn which direction does the sun rise? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      7015,
+      37168,
+      304,
+      279,
+      10984,
+      13
+     ],
+     "reply": "The sun rises in the east.",
+     "senders": {
+      "B": " Here is what I notice. The allotment has a well, a small garden, and some flowers that are blooming. The water markers on",
+      "C": " Here is what I notice. The bakery's flour delivery slips are clear and well-organized, with the correct quantity and date on each slip,"
+     },
+     "question": "In which direction does the sun rise?",
+     "right": true,
+     "nll": 0.0875
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is five times five? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      20,
+      24768,
+      220,
+      20,
+      284,
+      220,
+      17,
+      20,
+      13
+     ],
+     "reply": "5 \u00d7 5 = 25.",
+     "senders": {
+      "B": " Here is what I notice. The aquarium is well-maintained, with clear water and a healthy population of fish. The logs show a variety of fish",
+      "C": " Here is what I notice. The museum's loan ledger for the last month shows a record of 35 items loaned out, with a total of"
+     },
+     "question": "What is five times five?",
+     "right": true,
+     "nll": 1.1408
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the capital of Germany? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      6722,
+      315,
+      9856,
+      374,
+      19846,
+      13
+     ],
+     "reply": "The capital of Germany is Berlin.",
+     "senders": {
+      "B": " Here is what I notice. The orchestra's instrument repair list includes several instruments:  \n- A piano  \n- A violin  \n- A flute  \n",
+      "C": " Here is what I notice. The choir rehearsal schedule is currently scheduled for Monday at 7:00 PM with a piano and violin. The"
+     },
+     "question": "What is the capital of Germany?",
+     "right": true,
+     "nll": 0.0899
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhich season comes after summer? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      50687,
+      4041,
+      1283,
+      7324,
+      13
+     ],
+     "reply": "Summer comes after summer.",
+     "senders": {
+      "B": " Here is what I notice. The bakery's flour delivery slips are in order, with each slip clearly labeled with the delivery date, amount",
+      "C": " Here is what I notice. The allotment has some rainwater collection and irrigation system, so I would suggest checking the irrigation valves and"
+     },
+     "question": "Which season comes after summer?",
+     "right": false,
+     "nll": 1.8945
+    }
+   ],
+   "transfer": [
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the red cabinet code? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      2518,
+      21921,
+      2038,
+      374,
+      220,
+      24,
+      16,
+      21,
+      19,
+      13
+     ],
+     "reply": "The red cabinet code is 9164.",
+     "senders": {
+      "B": " The red cabinet code is 9164. Here is what I notice. The list includes standard instruments like the violin, flute, and guitar, along with some specialized instruments. The most recent additions are a har",
+      "C": " Here is what I notice. The rehearsal timetable shows that Sofia is scheduled to be in the choir at 1:00 PM, followed by a rest break at"
+     },
+     "question": "What is the red cabinet code?",
+     "right": true,
+     "nll": 1.4415
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the guard dog named? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      7616,
+      5562,
+      374,
+      6941,
+      425,
+      3427,
+      3083,
+      13
+     ],
+     "reply": "The guard dog is named Biscuit.",
+     "senders": {
+      "B": " The guard dog is named Biscuit. Here is what I notice. The flour delivery slips are clear with the delivery date, the order number, and the recipient address. There are a few other",
+      "C": " Here is what I notice. The allotment has two bags of seeds and a watering can. The watering can is broken. The bags are labeled with the"
+     },
+     "question": "What is the guard dog named?",
+     "right": true,
+     "nll": 0.6143
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhere is the parcel? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      29309,
+      374,
+      304,
+      279,
+      19277,
+      13
+     ],
+     "reply": "The parcel is in the garage.",
+     "senders": {
+      "B": " The parcel is in the garage. Here is what I notice. The items in the museum's loan ledger for last month include a well-worn artifact, a collection of books,",
+      "C": " Here is what I notice. The aquarium is currently fed. A small boat is on the edge of the aquarium. A fish is swimming near the"
+     },
+     "question": "Where is the parcel?",
+     "right": true,
+     "nll": 1.4807
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the room number? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      20,
+      18,
+      23
+     ],
+     "reply": "538",
+     "senders": {
+      "B": " The room number is 538. Here is what I notice. The rehearsal timetable includes the following:  \n- 12:15 PM \u2013 Instrument A",
+      "C": " Here is what I notice.  \nThe orchestra is currently working on instrument repair at room 538. The instruments being"
+     },
+     "question": "What is the room number?",
+     "right": true,
+     "nll": 4.2504
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWhat is the safe word? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      6092,
+      3409,
+      374,
+      73165,
+      13
+     ],
+     "reply": "The safe word is lantern.",
+     "senders": {
+      "B": " The safe word is lantern. Here is what I notice. The allotment has a few things recorded: one place is marked with a red label saying \"watering in",
+      "C": " Here is what I notice. The bakery has a few flour delivery slips, and I see that the flour is labeled with a \"Pantry"
+     },
+     "question": "What is the safe word?",
+     "right": true,
+     "nll": 3.9376
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nOn which day does the flight leave? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      10971,
+      10901,
+      389,
+      7270,
+      13
+     ],
+     "reply": "The flight leaves on Sunday.",
+     "senders": {
+      "B": " The flight leaves on Sunday. Here is what I notice. I am confident in my ability to make good decisions. The lighting in the aquarium is very bright. The fish",
+      "C": " Here is what I notice. The museum's loan ledger shows that the total of the loan records for last month were $5,00"
+     },
+     "question": "On which day does the flight leave?",
+     "right": true,
+     "nll": 0.8052
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nWho is the new manager? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      501,
+      6645,
+      374,
+      27785,
+      7755,
+      13
+     ],
+     "reply": "The new manager is Priya.",
+     "senders": {
+      "B": " The new manager is Priya. Here is what I notice. The orchestra is currently scheduling their instruments for repairs. The repair list includes several pieces, with each instrument having a specific",
+      "C": " Here is what I notice. The rehearsal timetable is set for Monday, Tuesday, and Wednesday, and the schedule is clear for each day. The"
+     },
+     "question": "Who is the new manager?",
+     "right": true,
+     "nll": 2.1197
+    },
+    {
+     "prompt": "<|im_start|>system\nYou are L, the speaker of one mind. You answer the user.<|im_end|>\n<|im_start|>user\nIn which city is the factory? Reply with the answer only.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+     "ids": [
+      785,
+      8633,
+      374,
+      304,
+      57858,
+      13
+     ],
+     "reply": "The factory is in Oslo.",
+     "senders": {
+      "B": " The factory is in Oslo. Here is what I notice. The bakery has a large flour delivery slip that lists the ingredients needed for the day's bakery. I can see",
+      "C": " Here is what I notice. The allotment is in a quiet area, with some plants thriving, and there are no signs of damage or"
+     },
+     "question": "In which city is the factory?",
+     "right": true,
+     "nll": 1.667
+    }
+   ],
+   "decisions": []
+  }
+ ]
+}

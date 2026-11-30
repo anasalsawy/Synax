@@ -41,7 +41,7 @@ from .cognition import (
 )
 from .scoring import B_SCORE_TASK, L_SCORE_TASK, R_SCORE_TASK, ScoreLog, parse_score
 from . import neural
-from .verification import REQUIRE_RE, VerificationLedger, neutralise, parse_verdict
+from .verification import RequireLines, VerificationLedger, neutralise, parse_verdict
 
 _log = logging.getLogger(__name__)
 
@@ -76,13 +76,28 @@ class InferenceEvent:
         return d
 
 
-VERIFY_NOTE = ("If this reply must carry a verification result, start a line with VERIFY: "
-               "and say what has to be checked.")
+VERIFY_NOTE = ("If this reply must carry a verification result, begin your answer with a line starting "
+               "VERIFY: that says what has to be checked. Add another VERIFY: line as soon as something else "
+               "comes up while the reply is being written.")
 VERIFY_CUE = (
     "A verification result is required for the reply below, which has just been written. Check it "
     "against the request and the receipts: is what it says supported, is anything claimed done "
     "without a result, is something required missing? Answer briefly and end with exactly "
     "'COMPLETE: yes' or 'COMPLETE: no'.")
+
+
+def _framing(unified):
+    """How each lobe reads its peers (shared_mind/framing), from the deploy settings. On unless
+    PERSONA_PEER_FRAMING=0. PERSONA_LIVE_LOBES: lobes that read every word live (default none);
+    PERSONA_PIECE_WORDS: the longest wait, in words, for a peer without a sentence end."""
+    import os
+    if os.environ.get("PERSONA_PEER_FRAMING", "1") == "0" or os.environ.get("PERSONA_PEER_READER"):
+        return False
+    live = os.environ.get("PERSONA_LIVE_LOBES", "")
+    options: dict = {"live": [x.strip() for x in live.split(",") if x.strip()]}
+    if os.environ.get("PERSONA_PIECE_WORDS"):
+        options["chunk"] = int(os.environ["PERSONA_PIECE_WORDS"])
+    return options
 
 
 def _lane_owner(name: str, context: str) -> str:
@@ -138,9 +153,18 @@ class PersonaInferenceInterface:
         n_lanes = int(_os.environ.get("PERSONA_N_LANES", max(4, max_hands // 2)))
         lane_cap = int(_os.environ.get(
             "PERSONA_LANE_CAP", max(hand_cap, 4 * max(hand_cap, persona_common_cap) // n_lanes)))
+        # Continuous sharing (shared_mind/unified): on unless PERSONA_UNIFIED=0.
+        # PERSONA_UNIFIED_WEIGHTS names trained weights with their detectors and
+        # steering vectors; without a file the gate starts at its initial share, the
+        # bridge is silent and nothing is detected automatically. PERSONA_PEER_READER
+        # is the other way of reading peers, and naming one leaves this off.
+        unified = None
+        if _os.environ.get("PERSONA_UNIFIED", "1") != "0" and not _os.environ.get("PERSONA_PEER_READER"):
+            unified = _os.environ.get("PERSONA_UNIFIED_WEIGHTS") or "init"
         self._session = HogwildSession(
-            hf, max_hands=max_hands, common_cap=common_cap, hand_cap=hand_cap,
-            use_cuda_graph=getattr(getattr(hf, "device", None), "type", "cuda") == "cuda",
+            hf, framing=_framing(unified), unified=unified, n_pins=int(_os.environ.get("PERSONA_N_PINS", 16)), max_hands=max_hands, common_cap=common_cap, hand_cap=hand_cap,
+            use_cuda_graph=(getattr(getattr(hf, "device", None), "type", "cuda") == "cuda"
+                            and _os.environ.get("PERSONA_CUDA_GRAPH", "1") != "0"),
             graph_cache=int(_os.environ.get("PERSONA_GRAPH_CACHE", 2)),
             graph_max_batch=int(_os.environ.get("PERSONA_GRAPH_MAX_BATCH", 6)),
             n_personas=n_personas, persona_common_cap=persona_common_cap,
@@ -182,7 +206,7 @@ class PersonaInferenceInterface:
         # Level 5 of C's authority (verification.py). A caller can always require
         # a verification; C can ask for one itself when this is on.
         self.verifications = VerificationLedger()
-        self.c_may_require = _os.environ.get("PERSONA_VERIFICATION") == "1"
+        self.c_may_require = _os.environ.get("PERSONA_VERIFICATION", "1" if unified else "0") == "1"
         self.verify_timeout = float(_os.environ.get("PERSONA_VERIFY_TIMEOUT", 120))
 
     async def shutdown(self) -> None:
@@ -732,7 +756,9 @@ class PersonaInferenceInterface:
         queue: asyncio.Queue = asyncio.Queue()
         pending: set[str] = {"speech"} | ({"strategy"} if exec_tools else set())
         if self.c_may_require:
-            pending.add("c-window")  # C may still require a verification
+            pending.add("c-window")  # until C shows whether it opens by requiring a verification
+        c_requires = RequireLines()
+        reply_open = True
         required_by: list[str] = ["caller"] if require_verification else []
         said_parts: list[str] = []
         marks: dict[str, neural.Marks] = {}
@@ -883,6 +909,9 @@ class PersonaInferenceInterface:
                     wrote(owner, piece, blocks)
 
             outcome, detail = "finished", name
+            label_as = getattr(self._session, "label_as", None)
+            if label_as is not None and name:
+                label_as(name_prefix + role, f"B, on {name}")
             try:
                 await self._admit(
                     lambda: run_group_on_session(
@@ -931,6 +960,18 @@ class PersonaInferenceInterface:
         # running hands hold the slots it needs, it waits for them.
         l_hand = name_prefix + "L"
         self._claiming.add(l_hand)
+
+        def require(found: list[str]) -> None:
+            """C's requirements, taken while it writes (same thread as the reply's loop)."""
+            for words in found:
+                if reply_open:
+                    required_by.append(f"C: {words}")
+                else:  # too late for this reply: on the record, never silently dropped
+                    self.ledger.record(persona_id, "asked for verification after the reply ended", "C",
+                                       detail=words, conversation=conversation_key)
+            if reply_open and c_requires.waiting != ("c-window" in pending):
+                pending.symmetric_difference_update({"c-window"})
+                post("wake")
         try:
             deadline = loop.time() + self.admit_timeout
             while (not self._session.can_admit(len(roles)) and loop.time() < deadline
@@ -969,6 +1010,8 @@ class PersonaInferenceInterface:
             elif role == "B":
                 wrote("B", piece, b_blocks)
             elif role == "C":
+                if self.c_may_require:
+                    require(c_requires.feed(piece))
                 for kind, words in c_notices.feed(piece):
                     if kind == "OBJECT":
                         self.ledger.record(persona_id, "objected", "C", detail=words, conversation=conversation_key)
@@ -1003,9 +1046,7 @@ class PersonaInferenceInterface:
                 loop.call_soon_threadsafe(b_is_done)
                 post("finished", "strategy")
             elif role == "C" and self.c_may_require:
-                for words in REQUIRE_RE.findall(result.text):
-                    post("require", f"C: {words.strip()}")
-                post("finished", "c-window")
+                require(c_requires.close())
 
         task = asyncio.create_task(
             run_group_on_session(
@@ -1075,8 +1116,6 @@ class PersonaInferenceInterface:
                         cut = True
                 elif kind == "cut":
                     cut = True
-                elif kind == "require":
-                    required_by.append(value)
                 elif kind == "assign":
                     owner, name, body = value
                     assignment = parse_assignment(body)
@@ -1126,6 +1165,7 @@ class PersonaInferenceInterface:
                                        conversation=conversation_key)
             loop_exited = True
         finally:
+            reply_open = False
             abandoned = cancelled or not loop_exited
             for round in attached:
                 if sink in round.sinks:

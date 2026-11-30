@@ -69,6 +69,11 @@ class LiveFusion:
         self.cur: dict[str, torch.Tensor] | None = None
         self.handles = [modules[i].register_forward_hook(self._make_hook(i)) for i in self.layers]
 
+    def close(self) -> None:
+        for h in self.handles:
+            h.remove()
+        self.handles = []
+
     # ---- fixed per-batch-size buffers (graph-safe) -------------------------------
     def buffers(self, B: int) -> dict[str, torch.Tensor]:
         if B not in self._bufs:

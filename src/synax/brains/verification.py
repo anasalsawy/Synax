@@ -31,6 +31,38 @@ OPEN, CLOSE = "⟦", "⟧"
 REQUIRE_RE = re.compile(r"^[ \t]*VERIFY:[ \t]*(\S.*)$", re.M)
 _BRACKETS = str.maketrans({OPEN: "[", CLOSE: "]"})
 
+
+class RequireLines:
+    """C's VERIFY: lines, read while C is writing, so the reply never waits for C
+    to finish. ``waiting`` says whether the reply has anything to wait for from C:
+    only until C's first words show whether it opens with a VERIFY: line, and
+    while it is in the middle of one."""
+
+    MARK = "VERIFY:"
+
+    def __init__(self) -> None:
+        self._line = ""
+        self.opened = False  # C has shown how it opens
+        self.waiting = True
+
+    def feed(self, piece: str) -> list[str]:
+        """The requirements completed by this piece."""
+        *done, self._line = (self._line + piece).split("\n")
+        found = [m.group(1).strip() for line in done for m in [REQUIRE_RE.match(line)] if m]
+        self.opened = self.opened or any(line.strip() for line in done)
+        head = self._line.lstrip()
+        inside = head.startswith(self.MARK)
+        if head and not inside and not self.MARK.startswith(head):
+            self.opened = True
+        self.waiting = inside or not self.opened
+        return found
+
+    def close(self) -> list[str]:
+        """C has finished: what its last line required."""
+        found = self.feed("\n")
+        self.waiting = False
+        return found
+
 STATEMENTS = {
     "passed": "the verifier checked this reply after it was written and passed it",
     "failed": "the verifier checked this work and did NOT pass it",

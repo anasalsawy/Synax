@@ -157,6 +157,10 @@ class Signals:
             raise Refused("only the issuer or C resolves a signal")
         return self._close(d, "resolved", reason)
 
+    def release(self, directive: int, reason: str) -> Directive:
+        """The engine ends a mark it made itself (shared_mind/detectors)."""
+        return self._close(self.open[directive], "resolved", reason)
+
     def acknowledge(self, directive: int, evidence: str) -> None:
         """Record that something other than attention weight says the target processed it."""
         d = self.open[directive]
@@ -233,7 +237,7 @@ class Signals:
         if key not in self._bufs:
             if len(self._bufs) > 64:  # keep the fixed widths a captured graph reads
                 fixed = (self.st.total, self.st.peer_block[1])
-                self._bufs = {k: v for k, v in self._bufs.items() if k[1] in fixed}
+                self._bufs = {k: v for k, v in self._bufs.items() if k[0] == "fused" or k[1] in fixed}
             self._bufs[key] = (torch.zeros(B, self.R + self.M, L, device=device),
                                torch.zeros(len(self.probe), B, self.R + self.M, device=device))
         return self._bufs[key]
@@ -264,6 +268,22 @@ class Signals:
         i = self.probe.get(layer)
         if i is not None and self.sel is not None:
             self.obs[i].copy_(torch.einsum("bsl,bl->bs", self.sel, p.float()))
+
+    def select_fused(self, B: int, device) -> None:
+        """This step's result buffer when the segment kernel measures attention itself."""
+        key = ("fused", B, str(device))
+        if key not in self._bufs:
+            self._bufs[key] = (None, torch.zeros(len(self.probe), B, self.R + self.M, device=device))
+        self.sel, self.obs = self._bufs[key]
+        self.obs.zero_()
+        self.sel = self.obs
+
+    def observe_fused(self, layer: int, region: torch.Tensor, span: torch.Tensor, cover: torch.Tensor) -> None:
+        """region [B, regions] and span [B, regions, slots]: attention per region and marked span."""
+        i = self.probe.get(layer)
+        if i is not None and self.obs is not None:
+            seen = torch.einsum("br,brs->bs", region.float(), cover)
+            self.obs[i].copy_(torch.cat([seen, span.float().sum(1)[:, :self.M]], 1))
 
     def after_step(self, hands: list[int]) -> None:
         """Turn the step's measurements into coverage and signal states."""

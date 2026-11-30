@@ -384,7 +384,7 @@ async def test_cancelling_a_turn_frees_every_hand():
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(400)  # slow on CPU: many hands, each reading the whole persona
+@pytest.mark.timeout(600)  # slow on CPU: many hands, each reading the whole persona
 async def test_more_work_than_slots_waits_for_room_and_none_is_dropped():
     def script(role, context):
         if role == "B" and b_decides(context):

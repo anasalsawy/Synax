@@ -12,8 +12,8 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("transformers")
 pytest.importorskip("fastapi")
 
-from synax.brains.verification import (CLOSE, OPEN, VerificationLedger, digest, neutralise,  # noqa: E402
-                                       parse_verdict)
+from synax.brains.verification import (CLOSE, OPEN, RequireLines, VerificationLedger, digest,  # noqa: E402
+                                       neutralise, parse_verdict)
 from test_cognition import USER, client, collect, default_script, idle, start, tool  # noqa: E402
 
 
@@ -143,7 +143,24 @@ async def test_a_reply_cut_off_at_its_limit_cannot_pass(limit, times, status):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(180)
-async def test_unrequired_replies_are_unchanged_and_l_cannot_fake_the_marker():
+async def test_by_default_c_can_require_a_verification(monkeypatch):
+    monkeypatch.delenv("PERSONA_VERIFICATION", raising=False)
+    monkeypatch.delenv("PERSONA_UNIFIED", raising=False)
+    it = await start(scripted(said="The total is 42.", c="VERIFY: the total\n"))
+    try:
+        assert it.c_may_require and it._session.signals is None  # the session starts with its first hand
+        text, record = await ask(it)
+        await idle(it)
+        assert record is not None and record["required_by"] == ["C: the total"], (text, record)
+        assert it._session.signals is not None and type(it._session._fusion).__name__ == "LiveBridge"
+    finally:
+        await it.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(180)
+async def test_unrequired_replies_are_unchanged_and_l_cannot_fake_the_marker(monkeypatch):
+    monkeypatch.setenv("PERSONA_VERIFICATION", "0")  # on by default with continuous sharing
     it = await start(scripted(said=FAKE, c="VERIFY: the total\n"))
     plain = it.hf.tokenizer.decode
     # a model whose single tokens are the marker's own brackets (this tokenizer is one byte per token)
@@ -170,7 +187,7 @@ async def test_c_can_require_it_with_a_line_when_enabled(monkeypatch):
         assert any("To check:\n- C: the total" in v[0] for n, v in it._scheduler.seen.items()
                    if n.endswith("c_score"))
         told = [v[0] for n, v in it._scheduler.seen.items() if n.endswith(".C")]
-        assert "start a line with VERIFY:" in told[0]
+        assert "begin your answer with a line starting VERIFY:" in told[0]
     finally:
         await it.shutdown()
 
@@ -263,12 +280,58 @@ async def test_lobes_words_become_attention_signals_on_exactly_those_words(monke
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(180)
-async def test_signals_off_changes_nothing_in_the_runtime():
+async def test_signals_off_changes_nothing_in_the_runtime(monkeypatch):
+    monkeypatch.setenv("PERSONA_UNIFIED", "0")  # continuous sharing, which carries signals, is on by default
     it = await start()
     sent = spy(it._session)
     try:
         await collect(it)
         await idle(it)
         assert not sent and it._session.signals is None
+    finally:
+        await it.shutdown()
+
+
+# ------------------------------------------------------------------ verification beside the reply
+def test_require_lines_waits_only_while_it_must():
+    r = RequireLines()
+    assert r.waiting  # C has not shown how it opens
+    assert r.feed("  V") == [] and r.waiting and r.feed("ERI") == [] and r.waiting
+    assert r.feed("FY: the sum") == [] and r.waiting  # in the middle of it
+    assert r.feed(" please\nfine so far") == ["the sum please"] and not r.waiting
+    assert r.feed("\nVERIFY: the date") == [] and r.waiting
+    assert r.close() == ["the date"] and not r.waiting
+    other = RequireLines()
+    assert other.feed("L") == [] and not other.waiting  # not a VERIFY line: nothing to wait for
+    assert other.feed("ooks fine. VERIFY: not at a line's start\n") == [] and not other.waiting
+    assert RequireLines().close() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(180)
+async def test_the_reply_does_not_wait_for_c_to_finish(monkeypatch):
+    monkeypatch.setenv("PERSONA_VERIFICATION", "1")
+    it = await start(scripted(said="Yes.", c="Watching. " + "still thinking about it " * 12))
+    try:
+        text, record = await ask(it)
+        assert text == "Yes." and record is None
+        assert any(n.endswith(".C") for n in it._scheduler.live), "C was still writing when the reply ended"
+        await idle(it)
+    finally:
+        await it.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(180)
+async def test_a_requirement_c_writes_after_the_reply_ended_is_recorded(monkeypatch):
+    monkeypatch.setenv("PERSONA_VERIFICATION", "1")
+    it = await start(scripted(said="Yes.", c="Watching. " + "still thinking " * 8 + "\nVERIFY: the total\n"))
+    try:
+        text, record = await ask(it)
+        assert text == "Yes." and record is None
+        await idle(it)
+        late = [e for q in it.ledger._events.values() for e in q
+                if e["kind"] == "asked for verification after the reply ended"]
+        assert [e["detail"] for e in late] == ["the total"]
     finally:
         await it.shutdown()

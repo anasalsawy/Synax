@@ -1,21 +1,87 @@
-# Neural communication: what is built, how to turn it on, what is proven
+# Neural communication: the unified engine, what is built and what is proven
 
-Built 2026-11-30 from the owner's instruction of that date. Everything new is **off by default**;
-with no setting the engine behaves as before. Nothing here has run on the target model except where
-a line says so, and nothing is deployed.
+The target is [`source/09-unified-architecture.md`](source/09-unified-architecture.md). One engine
+carries both ways of communicating: continuous sharing that nobody has to write for, and directed
+communication on top of it. **Nothing of the unified engine has run on the target model, and none of
+it is deployed.**
 
 ## Parts
 
-| Part | Where | Turn on | State |
+| Part | Where | In the served runtime | Setting |
 |---|---|---|---|
-| Trained per-lobe attention adapters (run 1) | `shared_mind/lobe_adapters` | `PERSONA_ADAPTERS=file` (`PERSONA_ADAPTER_LOBES`) | Engine equals the training forward on CPU. The trained file is on the RunPod volume; not loaded live yet. |
-| Receiver-aware peer reading | `shared_mind/peer_reader` | `PERSONA_PEER_READER=file` | Built, untrained on any real model. Untrained it adds nothing. |
-| Directed attention, retention, retry, coverage | `shared_mind/signals` | `PERSONA_SIGNALS=1` | Mechanics on CPU. |
-| Signals from lobes' own words | `brains/neural` | with signals | L's `<b_lane>` to the new lane; C's `OBJECT:` to B and L; a lane verifier's to its big R; a big R's `OBJECT:`/`CLARIFY:` to B. B has no automatic trigger. |
-| Activation steering on demand | `shared_mind/steering` | `PERSONA_STEERING=vectors.pt` | Mechanics on CPU; vectors measured on Qwen3-0.6B only. |
-| C's authority, levels 0-4 | `shared_mind/authority` | with signals / steering | Mechanics on CPU. No override is validated, so level 4 is refused. |
-| Automatic recovery nudges | `authority.automatic` | `PERSONA_AUTO_STEER=1` | A rule on measured attention, not C's judgement. |
-| Level 5: verification in L's reply | `brains/verification` | request field `sawii_require_verification` or header `x-sawii-require-verification: 1`; `PERSONA_VERIFICATION=1` lets C ask with a `VERIFY:` line | Through the real runtime with scripted words. |
+| Peers read as finished, labelled pieces | `shared_mind/framing` | On, every lobe | `PERSONA_PEER_FRAMING`, `PERSONA_LIVE_LOBES`, `PERSONA_PIECE_WORDS` |
+| Continuous attention, a learned gate at every layer | `shared_mind/unified.Gate`, `attention` | On | `PERSONA_UNIFIED`, `PERSONA_UNIFIED_WEIGHTS` |
+| Continuous activation, a learned bridge at every layer | `unified.Bridge`, `bridge_live` | On, silent until trained | same weights file |
+| Directed and persistent attention | `shared_mind/signals` | On | `PERSONA_SIGNALS` |
+| Automatic detection of discoveries, contradictions, neglected requirements | `shared_mind/detectors` | On only with calibrated detectors in the weights file | same weights file |
+| Signals from lobes' own words | `brains/neural` | On | |
+| Activation steering on demand | `shared_mind/steering` | On only with vectors in the weights file or `PERSONA_STEERING` | |
+| C's authority, levels 0-4; automatic recovery nudges | `shared_mind/authority` | On | `PERSONA_AUTO_STEER` |
+| Verification in L's reply, required by the caller or by C | `brains/verification` | On | `PERSONA_VERIFICATION` |
+| Trained per-lobe attention adapters (run 1) | `shared_mind/lobe_adapters` | Off | `PERSONA_ADAPTERS` |
+| Receiver-aware peer reading (replaces the gate and bridge when named) | `shared_mind/peer_reader` | Off | `PERSONA_PEER_READER` |
+
+A session created in code without `unified=` behaves as before; the defaults above are the served
+runtime's (`PersonaInferenceInterface`). **These defaults changed on 2026-11-30**: before, everything
+beyond attention and the fixed mix was off.
+
+## Finished, labelled pieces (2026-11-30)
+
+Every lobe reads its peers' words up to their last finished sentence or line (or every 48 words
+without one), each peer under a label naming the lobe, and for a B or R lane its subject, between a
+short note and a closing line. The words are the senders' own attention memory; only the note and
+labels are read by the model, once, and copied after that. A directed signal shows its words at once.
+Finished words keep their label in history. Nothing waits: a reader reads what is finished when it
+steps. The cost is that a thought arrives when its sentence ends, plus a few more words in each
+reader's attention (not timed on a GPU).
+
+Measured on Qwen3-0.6B on CPU (`training/sharefilter.py --framing`), one speaking reader beside two
+peers writing about other work, no limit on peer attention:
+
+| How peers are read | Own answers (tune / unseen) | Fact only a peer holds (tune / unseen) |
+|---|---|---|
+| Not shared | 11/12, 9/12 | 0/8, 0/8 |
+| Live words, no limit (earlier engine) | 0/12, not run | 0/8, not run |
+| Live words, limit 0.3 | 8/12, 6/12 | 8/8, 8/8 |
+| Finished, labelled pieces | **10/12, 8/12** | **8/8, 8/8** |
+| Finished, labelled pieces, limit 0.3 | 9/12, not run | 6/8, not run |
+
+Not shown: the 32B; the production prompts; several lanes dividing one problem and converging on it;
+workers' tool calls beside peers; which of the two changes (finished pieces, labels) does the work.
+
+## Continuous sharing
+
+With finished pieces and untrained weights the limit below applies only to lobes named in
+`PERSONA_LIVE_LOBES`; the others have none.
+
+**Gate.** In each layer, the share of a hand's attention that goes to words it did not write is held
+under a limit that the gate computes from the hand's own state and lobe. Untrained it is 0.30 at
+every layer, the setting that passed facts without garbling in the CPU share-filter test on
+Qwen3-0.6B (held-out 6/12 own answers and 8/8 transfers, against 9/12 and 0/8 with sharing off). It
+can learn between 0 and 0.35; on words marked for the hand it starts at 0.35 and can learn up to 0.7.
+
+**Bridge.** At each layer a sender's state is turned, once, into a 16-number offer by a projection of
+its own lobe. Each permitted receiver weighs the offers with its own query, projects the mix back
+with its own matrix, and gates it. The change is at most 5% of the receiver's state. The receive
+matrices start at zero, so an untrained bridge changes nothing. Routes are
+`sharing_policy.can_inject`, as before.
+
+**Detection.** One direction per kind in the states of one layer, calibrated on the same model. When a
+hand's last six words pass a threshold, they are marked for the hands it may direct. Nobody asks the
+writer. At most half the mark slots are used this way, and a mark is released after its target has
+looked at it for a while.
+
+## Speed requirements ([`source/10`](source/10-performance-requirements.md))
+
+| # | Requirement | Done | Not done or limit |
+|---|---|---|---|
+| 1 | Zero-wait sharing | A hand reads the latest offers of hands outside its step; no barrier. Long prompts are read in pieces between other hands' steps | Hands batched in one step move through the layers together, using each other's states of that same layer |
+| 2 | Compute once | One offer per sender per layer, read by every receiver; only the offers are published and kept on the GPU | |
+| 3 | Skip what does not matter | The gate scales what a receiver takes. Layers whose bridge cannot speak are not hooked; an eager step with no sender skips the integration | No skipping by content on the GPU: a captured graph has one path, and asking the GPU "is this redundant?" costs a synchronisation likely larger than the work saved (estimate, unmeasured) |
+| 4 | Fused GPU kernels, preallocated buffers | Gate, directed bias and coverage run inside the segment-attention kernel; checked against the dense path in Triton's CPU interpreter. Buffers made once per batch size | Not yet run on a GPU. The bridge and steering remain separate operations |
+| 5 | No redundant reasoning | Sharing, marks and C's authority are the means | No saving demonstrated. The validation counts words until the right answer, with and without sharing |
+| 6 | Concurrent verification | C's `VERIFY:` lines are taken while it writes; the reply waits only until C's first characters show whether it opens with one, and through a line C is in the middle of | A requirement written after the reply ended is recorded, not honoured. The check of a required reply still runs after its text exists, because it checks that exact text |
+| 7 | Non-blocking batching | One batched step for all ready hands; the scheduler waits only for hands that just stepped, at most 8 ms; prompts take turns | Speed unmeasured on a GPU |
 
 ## Receiver-aware peer reading
 
@@ -33,7 +99,8 @@ softmax. With a reader loaded, the segmented attention kernel is off; the speed 
 `requirement`, `discovery`. Only words a hand wrote, only along `can_direct`, never at C. The span is
 copied to a reserved slot, so it survives its sender. "attended" means the target put attention on
 it; understanding is never set by the engine. `acknowledge()` exists, but no trained probe calls it.
-There is no detector of novelty or contradiction: signals come from the sources in the table.
+Besides the signals from lobes' own words, the calibrated detectors mark discoveries, contradictions
+and requirements (above).
 `steering.readings()` reports how a hand's state moved along each direction, uncalibrated.
 
 ## Steering
@@ -101,12 +168,16 @@ check ran and said yes.
 
 ## Not done or not proven
 
-- No validation on Qwen3-32B of anything in this file. `training/validate_live.py` runs it in one
-  boot without training (needs GPU approval).
-- The CUDA graph path with the reader, signals, adapters or steering is unverified.
-- Persona-wide live attention broke 32B answers in the layer-32 experiment (PROGRESS.md); nothing
-  here has been shown to fix that. The peer reader is the proposed remedy and needs training.
-- The reader's training run, causal controls on it (true, mismatched, zero, random senders, after
+- No validation on Qwen3-32B of anything in this file. `training/validate_unified.py` is the one
+  session: it prepares the model's weights, detectors and vectors, then measures transfer,
+  correction, delegation, preserved answers, reuse, steering, verification and speed with controls
+  beside them (needs GPU approval). It has run end to end only on a tiny random model.
+- No gate or bridge trained on the 32B. The run-1 adapters were not trained with the gate, and the
+  two have never run together.
+- The CUDA graph path with the gate, bridge, kernel, signals, adapters or steering is unverified.
+- Persona-wide live attention broke 32B answers in the layer-32 experiment (PROGRESS.md). The gate
+  is the engine's remedy; it has been shown only on the 0.6B model.
+- The reader's training run (the alternative to the gate and bridge), causal controls on it (true, mismatched, zero, random senders, after
   arXiv 2608.04893), multi-hop relay and knowledge-preservation evaluation: not run.
 - Four training configurations A-D are prepared and not run. Only four are on record; the latest
   instruction mentions five.
