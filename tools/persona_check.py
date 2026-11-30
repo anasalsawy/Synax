@@ -107,9 +107,9 @@ FEATURES = [
         ("each layer reads the regions of every peer the hand can see", ATT, "_shared_forward", r"st\.decode_plan\(|_static_attend\("),
         ("live session builds that shared attention", HS, "HogwildSession._ensure_started", r"SharedAttention\("),
     ]),
-    ("In-batch layer fusion: hidden states of all rows in a step fused at layers 3/5/7", (FUS, "_cross_mix"), [
+    ("In-batch layer fusion: hidden states of all rows in a step fused at every layer", (FUS, "_cross_mix"), [
         ("live session builds the layer fusion", HS, "HogwildSession._ensure_started", r"LiveFusion\("),
-        ("fusion hooks layers 3/5/7 of the model", FUS, "LiveFusion.__init__", r"register_forward_hook\("),
+        ("fusion hooks every layer of the model", FUS, "LiveFusion.__init__", r"register_forward_hook\("),
         ("each hooked layer fuses the step's rows", FUS, "LiveFusion._make_hook", r"_cross_mix\("),
         ("every decode step prepares the fusion inputs", HS, "HogwildSession.step", r"_fusion\.prepare\("),
     ]),
@@ -121,7 +121,11 @@ FEATURES = [
         ("the session step publishes after every forward", HS, "HogwildSession.step", r"_fusion\.publish\("),
     ]),
     ("Sharing permissions: attention persona-wide; activation only along listed routes", (SRC + "shared_mind/sharing_policy.py", "can_inject"), [
-        ("attention layout asks the attention policy", ATT, "SharedAttention.layout", r"can_attend\("),
+        ("attention layout asks which peers it may read", ATT, "SharedAttention.layout", r"peers_of\("),
+        ("the peer list asks the attention policy", ATT, "SharedAttention.peers_of", r"can_attend\("),
+        ("a peer reader reads only that same list", ATT, "SharedAttention._peer_plan", r"peers_of\("),
+        ("directed attention asks the direction policy", SRC + "shared_mind/signals.py", "Signals.direct", r"can_direct\("),
+        ("steering requests ask the activation policy", SRC + "shared_mind/steering.py", "Steering.request", r"can_inject\("),
         ("layer fusion and Crossing ask the activation policy", FUS, "LiveFusion.prepare", r"can_inject\("),
         ("every claimed hand gets its lobe", HS, "HogwildSession.claim_hands", r"lobe_of\("),
         ("each lane keeps its own history region", HS, "HogwildSession.claim_hands", r"claim_lane\("),

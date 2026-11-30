@@ -40,6 +40,8 @@ from .cognition import (
     l_execution_note, new_tool_results, parse_assignment, restrict_tools,
 )
 from .scoring import B_SCORE_TASK, L_SCORE_TASK, R_SCORE_TASK, ScoreLog, parse_score
+from . import neural
+from .verification import REQUIRE_RE, VerificationLedger, neutralise, parse_verdict
 
 _log = logging.getLogger(__name__)
 
@@ -57,6 +59,7 @@ class InferenceEvent:
     tool_arguments: dict | None = None
     tool_call_id: str | None = None
     finish_reason: str | None = None  # "stop" | "tool_calls" | "cancelled" | "length"
+    verification: dict | None = None  # on "done", when a verification was required
 
     def to_dict(self) -> dict:
         d = {"type": self.type}
@@ -68,7 +71,18 @@ class InferenceEvent:
             d["arguments"] = self.tool_arguments
         elif self.type == "done":
             d["finish_reason"] = self.finish_reason
+            if self.verification is not None:
+                d["verification"] = self.verification
         return d
+
+
+VERIFY_NOTE = ("If this reply must carry a verification result, start a line with VERIFY: "
+               "and say what has to be checked.")
+VERIFY_CUE = (
+    "A verification result is required for the reply below, which has just been written. Check it "
+    "against the request and the receipts: is what it says supported, is anything claimed done "
+    "without a result, is something required missing? Answer briefly and end with exactly "
+    "'COMPLETE: yes' or 'COMPLETE: no'.")
 
 
 def _lane_owner(name: str, context: str) -> str:
@@ -165,6 +179,11 @@ class PersonaInferenceInterface:
         # about to start (its L hand not yet live) goes first.
         self.admit_timeout = float(_os.environ.get("PERSONA_ADMIT_TIMEOUT", 300))
         self._claiming: set[str] = set()
+        # Level 5 of C's authority (verification.py). A caller can always require
+        # a verification; C can ask for one itself when this is on.
+        self.verifications = VerificationLedger()
+        self.c_may_require = _os.environ.get("PERSONA_VERIFICATION") == "1"
+        self.verify_timeout = float(_os.environ.get("PERSONA_VERIFY_TIMEOUT", 120))
 
     async def shutdown(self) -> None:
         running = [e["task"] for e in self._lanes.values() if e.get("task") is not None and not e["task"].done()]
@@ -494,6 +513,36 @@ class PersonaInferenceInterface:
             lambda: self._session.can_admit(1), lambda: None)
         return result["c_score"].text
 
+    async def _verify_reply(self, persona_id: Any, request: str, reply: str, rounds: "list[BigRound]",
+                            required_by: list) -> "tuple[Any, str]":
+        """Runs a C hand over exactly this reply and records what really happened."""
+        lanes = [(r.state.lane_key,
+                  parse_verdict("".join(r.pieces.get(VERIFIER, []))) if r.closed else None) for r in rounds]
+        reports = "\n".join(f"{r.state.lane_key} {name}: {said}" for r in rounds
+                            for name, _, said in r.state.reports[-8:])
+        wanted = "\n".join(f"- {x}" for x in required_by if x != "caller")
+        cap = getattr(self._session, "hand_cap", 2048)
+        checker, note = None, ""
+        for room in (6000, 3000, 1500, 600):
+            cue = (VERIFY_CUE + (f"\n\nTo check:\n{wanted}" if wanted else "")
+                   + f"\n\nRequest:\n{_clip_middle(request, room)}"
+                   + (f"\n\nReceipts:\n{_clip_middle(reports, room)}" if reports else "")
+                   + f"\n\nReply to verify:\n{reply}")
+            prompt = role_prompt_shared_first("C", cue, "", tokenizer=self.hf.tokenizer)
+            if len(self.hf.tokenizer(prompt, add_special_tokens=False)["input_ids"]) <= cap - 250:
+                try:
+                    checker = await asyncio.wait_for(
+                        self._c_judge(persona_id, (persona_id, "*"), cue, self.score_budget),
+                        self.verify_timeout)
+                except Exception as exc:  # noqa: BLE001 -- reported as not completed, never as passed
+                    note = f"the check did not finish: {exc!r}"
+                break
+        else:
+            note = "the reply is too long to be checked whole"
+        record = self.verifications.complete(reply, checker, required_by=required_by, lanes=lanes, note=note)
+        self.ledger.record(persona_id, f"verification {record.status}", "C", detail=record.note or record.verdict_text)
+        return record, self.verifications.statement(record, reply)
+
     async def _score_turn(self, persona_id: Any, conversation_key: str, request: str, work: dict,
                           mind: "list[asyncio.Task]", rounds: "list[BigRound]",
                           pathways: "list[asyncio.Task]") -> None:
@@ -578,6 +627,7 @@ class PersonaInferenceInterface:
         b_inject: "asyncio.Queue | None" = None,
         messages: "list[dict] | None" = None,
         time_note: str = "",
+        require_verification: bool = False,
     ) -> AsyncGenerator[InferenceEvent, None]:
         """One turn of the one mind, as InferenceEvents.
 
@@ -608,6 +658,11 @@ class PersonaInferenceInterface:
         All hands register under this persona only: the mind as
         task=(persona_id, "*"), each R lane as (persona_id, lane_key).
         What may flow between them is shared_mind/sharing_policy.
+
+        ``require_verification``: the reply ends with the marked result of a C
+        check run on the finished text, or says none was completed
+        (verification.py); the "done" event carries the record. With
+        PERSONA_VERIFICATION=1, C can require the same with a VERIFY: line.
 
         Afterwards, in the background, C scores each of those allocations
         (``score_log``).
@@ -663,7 +718,8 @@ class PersonaInferenceInterface:
             "B": mind_prompt("B", b_fact, "\n\n" + b_note(exec_tools) + assessed("B")
                              + (f"\n\n{record}" if record else "")),
             "C": mind_prompt("C", "\n\n".join(x for x in (c_fact, record) if x),
-                             "\n\nIf something the others are doing needs action now, start a line with OBJECT:."),
+                             "\n\nIf something the others are doing needs action now, start a line with OBJECT:."
+                             + (f"\n{VERIFY_NOTE}" if self.c_may_require else "")),
             "V": mind_prompt("V", v_fact),
         }
         # B keeps thinking for as long as L speaks: memories it finds mid-turn
@@ -675,6 +731,23 @@ class PersonaInferenceInterface:
         loop = asyncio.get_event_loop()
         queue: asyncio.Queue = asyncio.Queue()
         pending: set[str] = {"speech"} | ({"strategy"} if exec_tools else set())
+        if self.c_may_require:
+            pending.add("c-window")  # C may still require a verification
+        required_by: list[str] = ["caller"] if require_verification else []
+        said_parts: list[str] = []
+        marks: dict[str, neural.Marks] = {}
+
+        def mark(role: str, piece: str) -> "neural.Marks | None":
+            if not neural.enabled(self._session):
+                return None
+            hand = name_prefix + role
+            if hand not in marks:
+                marks[hand] = neural.Marks(self._session, hand)
+            marks[hand].add(piece)
+            return marks[hand]
+
+        def unsignalled(detail: str) -> None:
+            self.ledger.record(persona_id, "signal not sent", "mind", detail=detail, conversation=conversation_key)
         failures: list[str] = []
         children: set[asyncio.Task] = set()   # waiting on this reply's R lane rounds
         attached: list[BigRound] = []         # the rounds this reply carries calls for
@@ -793,14 +866,20 @@ class PersonaInferenceInterface:
                 elif exec_tools:
                     post("assign", (owner, m.group(1) or "", m.group(2)))
 
-        async def think(role: str, name: str, context: str, inbox: asyncio.Queue) -> None:
+        async def think(role: str, name: str, context: str, inbox: asyncio.Queue, asked: str = "") -> None:
             owner = _lane_owner(name, context)
             inboxes[owner] = inbox
             self.ledger.record(persona_id, "B lane opened", role, detail=name, conversation=conversation_key)
             blocks = BlockStream("assign", "b_lane")
 
             def heard(_: str, piece: str, step: int) -> None:
+                nonlocal asked
+                if asked:  # the lane's hand is live now: L's words for it are signalled once
+                    words, asked = asked, ""
+                    neural.point(self._session, marks.get(name_prefix + "L"), words,
+                                 [name_prefix + role], "assign", unsignalled)
                 if INJECTED not in piece:  # read, not written
+                    mark(role, piece)
                     wrote(owner, piece, blocks)
 
             outcome, detail = "finished", name
@@ -826,7 +905,7 @@ class PersonaInferenceInterface:
 
         opened_lanes: set[str] = set()
 
-        def open_b_lane(name: str, context: str) -> None:
+        def open_b_lane(name: str, context: str, written: str = "") -> None:
             """L decided on another B lane."""
             owner = _lane_owner(name, context)
             if owner in opened_lanes or len(opened_lanes) >= self.spawn_guard:
@@ -838,7 +917,7 @@ class PersonaInferenceInterface:
             opened_lanes.add(owner)
             work["b_lanes"].append((name, context))
             role = f"dim{len(opened_lanes)}"
-            child = asyncio.create_task(think(role, name, context, asyncio.Queue()))
+            child = asyncio.create_task(think(role, name, context, asyncio.Queue(), written))
             # B lanes belong to the mind, not to this reply: they keep thinking
             # even when the reply is already complete
             pathways.append(child)
@@ -874,12 +953,13 @@ class PersonaInferenceInterface:
 
         def on_token(role: str, piece: str, step: int) -> None:
             nonlocal l_said
+            own = mark(role, piece) if INJECTED not in piece else None
             if role == "L":
                 self._claiming.discard(l_hand)
                 post("L", piece)
                 # not tied to the reply's loop: a lane opens the moment L's block closes
                 for _, m in l_blocks.feed(piece):
-                    loop.call_soon_threadsafe(open_b_lane, m.group(1) or "", m.group(2))
+                    loop.call_soon_threadsafe(open_b_lane, m.group(1) or "", m.group(2), m.group(0))
                 if l_meter.feed(piece):
                     l_said += 1
                 if l_said >= l_budget and not l_meter.holding:
@@ -892,6 +972,8 @@ class PersonaInferenceInterface:
                 for kind, words in c_notices.feed(piece):
                     if kind == "OBJECT":
                         self.ledger.record(persona_id, "objected", "C", detail=words, conversation=conversation_key)
+                        neural.point(self._session, own, words, [name_prefix + "B", name_prefix + "L"],
+                                     "contradiction", unsignalled)
                         loop.call_soon_threadsafe(tell, "B", f"The verifier objects: {words}")
 
         forwarding: "asyncio.Task | None" = None
@@ -913,10 +995,17 @@ class PersonaInferenceInterface:
 
         def on_role_finished(role: str, result: Any) -> None:
             if role == "L":
+                # stopped by a limit rather than by its own end: not a whole reply
+                if not result.token_ids or result.token_ids[-1] != tok.eos_token_id:
+                    post("cut", "L")
                 post("finished", "speech")
             elif role == "B":
                 loop.call_soon_threadsafe(b_is_done)
                 post("finished", "strategy")
+            elif role == "C" and self.c_may_require:
+                for words in REQUIRE_RE.findall(result.text):
+                    post("require", f"C: {words.strip()}")
+                post("finished", "c-window")
 
         task = asyncio.create_task(
             run_group_on_session(
@@ -941,6 +1030,7 @@ class PersonaInferenceInterface:
 
         speech = SpeechFilter()
         spoken = 0
+        cut = False  # L's reply was stopped by its length limit
         cancelled = False
         loop_exited = False
         forced = False
@@ -968,6 +1058,7 @@ class PersonaInferenceInterface:
                         break
                     pending.discard("speech")
                     pending.discard("strategy")
+                    pending.discard("c-window")
                     if not pending:
                         continue
                 try:
@@ -975,10 +1066,17 @@ class PersonaInferenceInterface:
                 except asyncio.TimeoutError:
                     continue  # poll tick: re-check cancellation and the group
                 if kind == "L":
-                    text = speech.feed(value)
+                    text = neutralise(speech.feed(value))
                     if text and spoken < l_budget:
                         spoken += 1
+                        said_parts.append(text)
                         yield InferenceEvent(type="token", text=text)
+                    elif text:
+                        cut = True
+                elif kind == "cut":
+                    cut = True
+                elif kind == "require":
+                    required_by.append(value)
                 elif kind == "assign":
                     owner, name, body = value
                     assignment = parse_assignment(body)
@@ -1017,8 +1115,9 @@ class PersonaInferenceInterface:
                 elif kind == "finished":
                     pending.discard(value)
                     if value == "speech":
-                        text = speech.flush()
+                        text = neutralise(speech.flush())
                         if text and spoken < l_budget:
+                            said_parts.append(text)
                             yield InferenceEvent(type="token", text=text)
                 elif kind == "failed":
                     label, exc = value
@@ -1056,6 +1155,27 @@ class PersonaInferenceInterface:
 
         # L is done. C/V and B lanes may still be finishing: they run
         # on in the background (strong references above, own cleanup).
+        verification = None
+        if required_by:
+            if cancelled or task_error is not None or calls_out:
+                # nothing finished to check: say so in the record, never in the words of a pass
+                verification = {
+                    "status": "pending" if calls_out and not (cancelled or task_error) else "not_completed",
+                    "required_by": required_by,
+                    "note": "the reply ends in tool calls" if calls_out else "the reply did not finish"}
+            else:
+                reply = "".join(said_parts)
+                if cut:  # half a reply cannot pass
+                    record = self.verifications.complete(
+                        reply, None, required_by=required_by,
+                        note="the reply was cut off at its length limit")
+                    statement = self.verifications.statement(record, reply)
+                    self.ledger.record(persona_id, f"verification {record.status}", "C", detail=record.note)
+                else:
+                    record, statement = await self._verify_reply(
+                        persona_id, conversation, reply, attached, required_by)
+                verification = record.to_dict()
+                yield InferenceEvent(type="token", text=("\n\n" if said_parts else "") + statement)
         if task_error is not None:
             reason = f"error: {task_error!r}"
         elif cancelled:
@@ -1066,4 +1186,4 @@ class PersonaInferenceInterface:
             reason = "error: " + "; ".join(failures)
         else:
             reason = "stop"
-        yield InferenceEvent(type="done", finish_reason=reason)
+        yield InferenceEvent(type="done", finish_reason=reason, verification=verification)

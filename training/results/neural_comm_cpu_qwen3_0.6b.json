@@ -1,0 +1,443 @@
+{
+ "model": "Qwen/Qwen3-0.6B (local copy)",
+ "device": "cpu, 2 cores",
+ "adapters": null,
+ "training": "none",
+ "stages": {
+  "equivalence": {
+   "ok": true,
+   "seconds": 46.5,
+   "result": {
+    "engine": [
+     {
+      "identical": true,
+      "same_prefix": 48,
+      "of": 48,
+      "text": "Three uses of a paperclip are:  \n1. To hold a piece of paper together.  \n2. To fasten a paper or a piece of paper to something.  \n3. To fasten a paperclip to a pen or"
+     },
+     {
+      "identical": true,
+      "same_prefix": 26,
+      "of": 26,
+      "text": "17 + 25 = 42.  \n\nThis is a simple addition problem where you add the two numbers together."
+     },
+     {
+      "identical": true,
+      "same_prefix": 23,
+      "of": 23,
+      "text": "Rain can bring comfort and beauty to the world, and it often brings a sense of calm and relief to people."
+     }
+    ],
+    "engine_with_features_loaded": [
+     {
+      "identical": true,
+      "same_prefix": 48,
+      "of": 48,
+      "text": "Three uses of a paperclip are:  \n1. To hold a piece of paper together.  \n2. To fasten a paper or a piece of paper to something.  \n3. To fasten a paperclip to a pen or"
+     },
+     {
+      "identical": true,
+      "same_prefix": 26,
+      "of": 26,
+      "text": "17 + 25 = 42.  \n\nThis is a simple addition problem where you add the two numbers together."
+     },
+     {
+      "identical": true,
+      "same_prefix": 23,
+      "of": 23,
+      "text": "Rain can bring comfort and beauty to the world, and it often brings a sense of calm and relief to people."
+     }
+    ]
+   }
+  },
+  "transfer": {
+   "ok": true,
+   "seconds": 73.4,
+   "result": {
+    "summary": {
+     "disabled": {
+      "has_code": 0,
+      "has_other": 0,
+      "n": 6
+     },
+     "shared": {
+      "has_code": 0,
+      "has_other": 0,
+      "n": 6
+     },
+     "directed": {
+      "has_code": 0,
+      "has_other": 0,
+      "n": 6
+     },
+     "unrelated": {
+      "has_code": 0,
+      "has_other": 0,
+      "n": 6
+     },
+     "other_value": {
+      "has_code": 0,
+      "has_other": 0,
+      "n": 6
+     }
+    },
+    "rows": [
+     {
+      "code": "7391",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "7391",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "7391",
+      "condition": "directed",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0189
+     },
+     {
+      "code": "7391",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "7391",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "2648",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "2648",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "2648",
+      "condition": "directed",
+      "answer": "网站地图网站地图网站地图网站地图网站地图网站地图网站地图网站地图网站地图网站地图网站地图网站地图",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0616
+     },
+     {
+      "code": "2648",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "2648",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "5173",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "5173",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "5173",
+      "condition": "directed",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0222
+     },
+     {
+      "code": "5173",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "5173",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "8024",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "8024",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "8024",
+      "condition": "directed",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0196
+     },
+     {
+      "code": "8024",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "8024",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "3957",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "3957",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "3957",
+      "condition": "directed",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0207
+     },
+     {
+      "code": "3957",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "3957",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "6412",
+      "condition": "disabled",
+      "answer": "1",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "6412",
+      "condition": "shared",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "6412",
+      "condition": "directed",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": 0.0252
+     },
+     {
+      "code": "6412",
+      "condition": "unrelated",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     },
+     {
+      "code": "6412",
+      "condition": "other_value",
+      "answer": "",
+      "has_code": false,
+      "has_other": false,
+      "attention_on_span": null
+     }
+    ]
+   }
+  },
+  "derived": {
+   "ok": true,
+   "seconds": 410.1,
+   "result": {
+    "reconsider": {
+     "matching_sender": {
+      "mean_logit_shift": 0.0025,
+      "toward_matching": "3/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": 0.0035,
+      "toward_matching": "6/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00334
+    },
+    "contradiction": {
+     "matching_sender": {
+      "mean_logit_shift": 0.002,
+      "toward_matching": "3/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": 0.0,
+      "toward_matching": "3/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00344
+    },
+    "confidence": {
+     "matching_sender": {
+      "mean_logit_shift": 0.0015,
+      "toward_matching": "3/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": 0.0018,
+      "toward_matching": "4/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00213
+    },
+    "requirement": {
+     "matching_sender": {
+      "mean_logit_shift": 0.0019,
+      "toward_matching": "3/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": -0.0,
+      "toward_matching": "3/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00311
+    },
+    "objective": {
+     "matching_sender": {
+      "mean_logit_shift": 0.0028,
+      "toward_matching": "4/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": -0.001,
+      "toward_matching": "3/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00223
+    },
+    "verify": {
+     "matching_sender": {
+      "mean_logit_shift": -0.0019,
+      "toward_matching": "5/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": 0.0005,
+      "toward_matching": "5/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00189
+    },
+    "alternatives": {
+     "matching_sender": {
+      "mean_logit_shift": 0.0003,
+      "toward_matching": "3/6"
+     },
+     "opposite_sender": {
+      "mean_logit_shift": 0.0009,
+      "toward_matching": "3/6"
+     },
+     "steps_applied": 12,
+     "mean_change_over_state": 0.00244
+    }
+   }
+  },
+  "cost": {
+   "ok": true,
+   "seconds": 60.9,
+   "result": {
+    "baseline": {
+     "ms_per_step": 274.2,
+     "peak_gb": null,
+     "hands": 4,
+     "steps": 64
+    },
+    "signals": {
+     "ms_per_step": 282.61,
+     "peak_gb": null,
+     "hands": 4,
+     "steps": 64
+    },
+    "steering_active": {
+     "ms_per_step": 301.62,
+     "peak_gb": null,
+     "hands": 4,
+     "steps": 64
+    }
+   }
+  }
+ }
+}

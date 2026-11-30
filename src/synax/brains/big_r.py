@@ -22,6 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from . import neural
 from .cognition import (INJECTED, BlockStream, LaneState, LineNotices, _clip_middle, big_r_note, injected,
                         worker_note)
 from .hogwild_group import run_group_on_session
@@ -232,6 +233,7 @@ class BigRound:
         blocks = BlockStream("spawn", "tool_call")
         notices = LineNotices()
         heard: list[str] = []
+        marks = self._marks(name)
 
         def on_token(role: str, piece: str, step: int) -> None:
             if trace.started_at is None:
@@ -241,6 +243,8 @@ class BigRound:
                 heard.append(piece)  # read, not written: never parsed
                 return
             trace.tokens += 1
+            if marks is not None:
+                marks.add(piece)
             for kind, m in blocks.feed(piece):
                 if kind == "spawn":
                     self.spawn(m.group(1), name)
@@ -249,6 +253,10 @@ class BigRound:
                     self._emit(m.group(1))
             for kind, words in notices.feed(piece):
                 self._notice(name, kind, words)
+                if marks is not None and name.startswith(BIG):  # R highlights it for B
+                    neural.point(self.host._session, marks, words,
+                                 self.host._session.live_of(self.persona_id, "B"),
+                                 "contradiction" if kind == "OBJECT" else "requirement", self._unsignalled)
 
         async def run() -> None:
             try:
@@ -293,6 +301,7 @@ class BigRound:
         trace = self.trace.hands[VERIFIER] = HandTrace(VERIFIER, "", "", time.time())
         self.pieces[VERIFIER] = []
         notices = LineNotices()
+        marks = self._marks(VERIFIER)
 
         def objected(words: str) -> None:
             self.trace.objections.append(words)
@@ -309,9 +318,16 @@ class BigRound:
                 trace.started_at = time.time()
             self.pieces[VERIFIER].append(piece)
             trace.tokens += 1
+            if marks is not None:
+                marks.add(piece)
             for kind, words in notices.feed(piece):
                 if kind == "OBJECT":
                     objected(words)
+                    if marks is not None:  # C draws the lane's big R to it
+                        mine = self._hand("")
+                        neural.point(self.host._session, marks, words,
+                                     [n for n in self.host._session.live_of(self.persona_id, "R")
+                                      if n.startswith(mine)], "contradiction", self._unsignalled)
 
         used = len(self.host.hf.tokenizer(prompt, add_special_tokens=False)["input_ids"])
         room = getattr(self.host._session, "hand_cap", 2048) - used - 24
@@ -330,6 +346,17 @@ class BigRound:
 
         self._running.add(asyncio.create_task(run()))
 
+    def _hand(self, name: str) -> str:
+        return f"{self.persona_id}.{self.state.lane_key}.{name}"
+
+    def _marks(self, name: str) -> "neural.Marks | None":
+        session = getattr(self.host, "_session", None)
+        return neural.Marks(session, self._hand(name)) if neural.enabled(session) else None
+
+    def _unsignalled(self, detail: str) -> None:
+        self.host.ledger.record(self.persona_id, "signal not sent", self.state.lane_key, detail=detail,
+                                conversation=self.state.conversation_key)
+
     async def _decode(self, name: str, prompt: str, budget: int, on_token: Callable,
                       inbox: asyncio.Queue | None) -> None:
         host = self.host
@@ -338,7 +365,7 @@ class BigRound:
             await run_group_on_session(
                 host._session, (name,), {name: prompt}, {name: budget}, host.hf.tokenizer,
                 scheduler=host._scheduler, on_token=on_token,
-                name_prefix=f"{self.persona_id}.{self.state.lane_key}.",
+                name_prefix=self._hand(""),
                 task=(self.persona_id, self.state.lane_key),
                 inject={name: inbox} if inbox is not None else None,
             )

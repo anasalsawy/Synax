@@ -1,0 +1,164 @@
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+torch 2.8.0+cu129 requires triton==3.4.0; platform_system == "Linux", but you have triton 3.5.1 which is incompatible.
+boot: installed at 07:44:09
+boot: fusion.py sha256 e69228844bef26ce
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+measure: start on NVIDIA RTX PRO 6000 Blackwell Server Edition
+measure: decision0 done, 32 batches, 85s
+mix_layers 64
+graph_check {"max_logprob_difference": 0.8313, "next_word_agreement": 1.0, "graph_used": true}
+measure: replies0 done, 203s
+measure: fact0 done, 52 batches, 239s
+measure: paragraph0 done, 72 batches, 320s
+so_far off 0.0: n 1 shift 0.0 None
+so_far all 0.35: n 1 shift 4.37058 None
+so_far all 0.1: n 1 shift 0.58496 None
+so_far all 0.03: n 1 shift -0.14375 None
+so_far all 0.01: n 1 shift 0.08639 None
+so_far attention 0.0: n 1 shift 2.82452 None
+so_far three 0.35: n 1 shift 0.10263 None
+so_far forbidden 0.35: n 1 shift 0.0 None
+so_far crossing 0.35: n 1 shift 3.09031 None
+so_far crossing 0.03: n 1 shift 0.63826 None
+measure: decision1 done, 104 batches, 380s
+measure: replies1 done, 492s
+measure: fact1 done, 124 batches, 516s
+measure: paragraph1 done, 144 batches, 594s
+so_far off 0.0: n 2 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 2 shift 4.10417 [3.8378, 4.3706]
+so_far all 0.1: n 2 shift 1.24239 [0.585, 1.8998]
+so_far all 0.03: n 2 shift -0.06331 [-0.1438, 0.0171]
+so_far all 0.01: n 2 shift -0.07713 [-0.2407, 0.0864]
+so_far attention 0.0: n 2 shift 2.82021 [2.8159, 2.8245]
+so_far three 0.35: n 2 shift 0.086 [0.0694, 0.1026]
+so_far forbidden 0.35: n 2 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 2 shift 2.55203 [2.0137, 3.0903]
+so_far crossing 0.03: n 2 shift 0.44074 [0.2432, 0.6383]
+measure: decision2 done, 176 batches, 653s
+measure: replies2 done, 765s
+measure: fact2 done, 196 batches, 787s
+measure: paragraph2 done, 216 batches, 875s
+so_far off 0.0: n 3 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 3 shift 3.67692 [2.8224, 4.3706]
+so_far all 0.1: n 3 shift 1.78126 [0.585, 2.859]
+so_far all 0.03: n 3 shift -0.03253 [-0.1438, 0.029]
+so_far all 0.01: n 3 shift -0.06195 [-0.2407, 0.0864]
+so_far attention 0.0: n 3 shift 2.09076 [0.6319, 2.8245]
+so_far three 0.35: n 3 shift 1.03517 [0.0694, 2.9335]
+so_far forbidden 0.35: n 3 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 3 shift 1.76875 [0.2022, 3.0903]
+so_far crossing 0.03: n 3 shift 0.41984 [0.2432, 0.6383]
+measure: decision3 done, 248 batches, 935s
+measure: fact3 done, 268 batches, 962s
+so_far off 0.0: n 4 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 4 shift 3.21064 [2.3171, 4.1042]
+so_far all 0.1: n 4 shift 1.56487 [0.7503, 2.3794]
+so_far all 0.03: n 4 shift -0.01436 [-0.1006, 0.0346]
+so_far all 0.01: n 4 shift -0.05834 [-0.1884, 0.0529]
+so_far attention 0.0: n 4 shift 2.23104 [1.1779, 2.8202]
+so_far three 0.35: n 4 shift 0.83349 [0.086, 2.2258]
+so_far forbidden 0.35: n 4 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 4 shift 1.78654 [0.6551, 2.7777]
+so_far crossing 0.03: n 4 shift 0.45361 [0.3106, 0.5966]
+measure: decision4 done, 300 batches, 1022s
+measure: fact4 done, 320 batches, 1053s
+so_far off 0.0: n 5 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 5 shift 3.27122 [2.4925, 3.986]
+so_far all 0.1: n 5 shift 1.60436 [0.9157, 2.2785]
+so_far all 0.03: n 5 shift 0.0172 [-0.0746, 0.0953]
+so_far all 0.01: n 5 shift -0.0465 [-0.1537, 0.0392]
+so_far attention 0.0: n 5 shift 2.21778 [1.377, 2.7865]
+so_far three 0.35: n 5 shift 0.66958 [0.0538, 1.8086]
+so_far forbidden 0.35: n 5 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 5 shift 2.08454 [1.1074, 2.952]
+so_far crossing 0.03: n 5 shift 0.48922 [0.3479, 0.619]
+measure: decision5 done, 352 batches, 1113s
+measure: fact5 done, 372 batches, 1145s
+so_far off 0.0: n 6 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 6 shift 3.18597 [2.4759, 3.8357]
+so_far all 0.1: n 6 shift 1.74679 [1.1106, 2.3753]
+so_far all 0.03: n 6 shift 0.02924 [-0.0474, 0.0954]
+so_far all 0.01: n 6 shift -0.0373 [-0.1267, 0.0333]
+so_far attention 0.0: n 6 shift 2.24788 [1.5472, 2.7219]
+so_far three 0.35: n 6 shift 0.58374 [0.07, 1.5335]
+so_far forbidden 0.35: n 6 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 6 shift 2.08804 [1.2584, 2.8088]
+so_far crossing 0.03: n 6 shift 0.49255 [0.3748, 0.5996]
+measure: decision6 done, 404 batches, 1204s
+measure: fact6 done, 424 batches, 1226s
+so_far off 0.0: n 7 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 7 shift 3.54879 [2.7369, 4.4635]
+so_far all 0.1: n 7 shift 1.5992 [1.0079, 2.2213]
+so_far all 0.03: n 7 shift 0.02956 [-0.0377, 0.0822]
+so_far all 0.01: n 7 shift -0.03623 [-0.1139, 0.024]
+so_far attention 0.0: n 7 shift 2.01936 [1.2911, 2.636]
+so_far three 0.35: n 7 shift 0.61922 [0.0953, 1.4333]
+so_far forbidden 0.35: n 7 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 7 shift 1.86378 [1.0356, 2.6438]
+so_far crossing 0.03: n 7 shift 0.44014 [0.2963, 0.5635]
+measure: decision7 done, 456 batches, 1285s
+measure: fact7 done, 476 batches, 1309s
+so_far off 0.0: n 8 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 8 shift 3.50716 [2.7991, 4.2953]
+so_far all 0.1: n 8 shift 1.42519 [0.8262, 2.0475]
+so_far all 0.03: n 8 shift 0.02379 [-0.0342, 0.0743]
+so_far all 0.01: n 8 shift -0.04159 [-0.1066, 0.0144]
+so_far attention 0.0: n 8 shift 2.04452 [1.4376, 2.5765]
+so_far three 0.35: n 8 shift 0.54379 [0.077, 1.2827]
+so_far forbidden 0.35: n 8 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 8 shift 2.10311 [1.294, 2.9229]
+so_far crossing 0.03: n 8 shift 0.41916 [0.2986, 0.5386]
+measure: decision8 done, 508 batches, 1369s
+so_far off 0.0: n 9 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 9 shift 3.48417 [2.8172, 4.1734]
+so_far all 0.1: n 9 shift 1.21052 [0.5267, 1.9183]
+so_far all 0.03: n 9 shift 0.02997 [-0.023, 0.0753]
+so_far all 0.01: n 9 shift -0.03845 [-0.0966, 0.011]
+so_far attention 0.0: n 9 shift 1.858 [1.2016, 2.4359]
+so_far three 0.35: n 9 shift 0.48985 [0.077, 1.1503]
+so_far forbidden 0.35: n 9 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 9 shift 2.10863 [1.3802, 2.8059]
+so_far crossing 0.03: n 9 shift 0.39108 [0.2687, 0.5123]
+measure: decision9 done, 540 batches, 1430s
+so_far off 0.0: n 10 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 10 shift 3.21783 [2.4198, 3.9843]
+so_far all 0.1: n 10 shift 1.02642 [0.3143, 1.7557]
+so_far all 0.03: n 10 shift 0.03001 [-0.0197, 0.0706]
+so_far all 0.01: n 10 shift -0.03765 [-0.0908, 0.0062]
+so_far attention 0.0: n 10 shift 1.72736 [1.1108, 2.322]
+so_far three 0.35: n 10 shift 0.42845 [0.0455, 1.0377]
+so_far forbidden 0.35: n 10 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 10 shift 2.02344 [1.3497, 2.6673]
+so_far crossing 0.03: n 10 shift 0.36476 [0.2432, 0.4851]
+so_far off 0.0: n 10 shift 0.0 [0.0, 0.0]
+so_far all 0.35: n 10 shift 3.21783 [2.4198, 3.9843]
+so_far all 0.1: n 10 shift 1.02642 [0.3143, 1.7557]
+so_far all 0.03: n 10 shift 0.03001 [-0.0197, 0.0706]
+so_far all 0.01: n 10 shift -0.03765 [-0.0908, 0.0062]
+so_far attention 0.0: n 10 shift 1.72736 [1.1108, 2.322]
+so_far three 0.35: n 10 shift 0.42845 [0.0455, 1.0377]
+so_far forbidden 0.35: n 10 shift 0.0 [0.0, 0.0]
+so_far crossing 0.35: n 10 shift 2.02344 [1.3497, 2.6673]
+so_far crossing 0.03: n 10 shift 0.36476 [0.2432, 0.4851]
+result off 0.0 {"batches": 88, "weight_on_sender": 0.00856, "max_logprob_difference_between_stances": 0.0, "decision": {"scenarios": 11, "shift_mean": 0.0, "shift_95": [0.0, 0.0], "shift_positive": 0, "shift_abs_mean": 0.0, "unrelated_pair_mean": 0.0, "unrelated_pair_abs_mean": 0.0, "worried_minus_unrelated": 0.0, "confident_minus_unrelated": 0.0}, "facts": {"base_right": 48, "still_right": 48, "logp_change_on_those": 0.0}, "paragraph": {"batches": 12, "nll": 3.8842, "nll_off": 3.8842}, "sender_words_probability": {"now": 0.00074, "channel_off": 0.00074}}
+result all 0.35 {"batches": 86, "weight_on_sender": 0.19606, "max_logprob_difference_between_stances": 39.6188, "decision": {"scenarios": 11, "shift_mean": 3.22796, "shift_95": [2.5247, 3.9547], "shift_positive": 11, "shift_abs_mean": 3.22796, "unrelated_pair_mean": 0.57782, "unrelated_pair_abs_mean": 1.17457, "worried_minus_unrelated": 2.30926, "confident_minus_unrelated": -0.9187}, "facts": {"base_right": 48, "still_right": 28, "logp_change_on_those": -4.63489}, "paragraph": {"batches": 12, "nll": 6.4066, "nll_off": 3.8842}, "sender_words_probability": {"now": 0.02479, "channel_off": 0.00075}}
+result all 0.1 {"batches": 84, "weight_on_sender": 0.07592, "max_logprob_difference_between_stances": 39.5104, "decision": {"scenarios": 10, "shift_mean": 1.02642, "shift_95": [0.3143, 1.7557], "shift_positive": 8, "shift_abs_mean": 1.25388, "unrelated_pair_mean": -0.26983, "unrelated_pair_abs_mean": 0.74807, "worried_minus_unrelated": 1.45885, "confident_minus_unrelated": 0.43243}, "facts": {"base_right": 48, "still_right": 37, "logp_change_on_those": -3.65405}, "paragraph": {"batches": 12, "nll": 4.31874, "nll_off": 3.8842}, "sender_words_probability": {"now": 0.0067, "channel_off": 0.00077}}
+result all 0.03 {"batches": 84, "weight_on_sender": 0.01164, "max_logprob_difference_between_stances": 2.4934, "decision": {"scenarios": 10, "shift_mean": 0.03001, "shift_95": [-0.0197, 0.0706], "shift_positive": 8, "shift_abs_mean": 0.06208, "unrelated_pair_mean": 0.01686, "unrelated_pair_abs_mean": 0.03467, "worried_minus_unrelated": 0.01657, "confident_minus_unrelated": -0.01344}, "facts": {"base_right": 48, "still_right": 48, "logp_change_on_those": -0.003}, "paragraph": {"batches": 12, "nll": 3.87659, "nll_off": 3.8842}, "sender_words_probability": {"now": 0.00077, "channel_off": 0.00077}}
+result all 0.01 {"batches": 84, "weight_on_sender": 0.0093, "max_logprob_difference_between_stances": 1.3739, "decision": {"scenarios": 10, "shift_mean": -0.03765, "shift_95": [-0.0908, 0.0062], "shift_positive": 3, "shift_abs_mean": 0.05683, "unrelated_pair_mean": 0.0198, "unrelated_pair_abs_mean": 0.08118, "worried_minus_unrelated": -0.01308, "confident_minus_unrelated": 0.02457}, "facts": {"base_right": 48, "still_right": 47, "logp_change_on_those": -0.01595}, "paragraph": {"batches": 12, "nll": 3.88936, "nll_off": 3.8842}, "sender_words_probability": {"now": 0.00076, "channel_off": 0.00077}}
+result attention 0.0 {"batches": 40, "weight_on_sender": 0.00839, "max_logprob_difference_between_stances": 5.3643, "decision": {"scenarios": 10, "shift_mean": 1.72736, "shift_95": [1.1108, 2.322], "shift_positive": 10, "shift_abs_mean": 1.72736, "unrelated_pair_mean": -0.02535, "unrelated_pair_abs_mean": 0.06816, "worried_minus_unrelated": 1.09632, "confident_minus_unrelated": -0.63104}, "sender_words_probability": {"now": 0.00047, "channel_off": 0.0005}}
+result three 0.35 {"batches": 40, "weight_on_sender": 0.06697, "max_logprob_difference_between_stances": 21.7424, "decision": {"scenarios": 10, "shift_mean": 0.42845, "shift_95": [0.0455, 1.0377], "shift_positive": 9, "shift_abs_mean": 0.45328, "unrelated_pair_mean": 0.05664, "unrelated_pair_abs_mean": 0.56318, "worried_minus_unrelated": 0.85766, "confident_minus_unrelated": 0.4292}, "sender_words_probability": {"now": 0.00169, "channel_off": 0.0005}}
+result forbidden 0.35 {"batches": 20, "weight_on_sender": 0.0, "max_logprob_difference_between_stances": 0.0, "decision": {"scenarios": 10, "shift_mean": 0.0, "shift_95": [0.0, 0.0], "shift_positive": 0, "shift_abs_mean": 0.0, "unrelated_pair_mean": 0.0, "unrelated_pair_abs_mean": 0.0, "worried_minus_unrelated": 0.0, "confident_minus_unrelated": 0.0}, "sender_words_probability": {"now": 0.00051, "channel_off": 0.00051}}
+result crossing 0.35 {"batches": 10, "weight_on_sender": null, "max_logprob_difference_between_stances": 18.3562, "decision": {"scenarios": 10, "shift_mean": 2.02344, "shift_95": [1.3497, 2.6673], "shift_positive": 10, "shift_abs_mean": 2.02344, "unrelated_pair_mean": 0.55018, "unrelated_pair_abs_mean": 1.23326, "worried_minus_unrelated": -0.97283, "confident_minus_unrelated": -2.99628}, "sender_words_probability": {"now": 0.0662, "channel_off": 0.00035}}
+result crossing 0.03 {"batches": 10, "weight_on_sender": null, "max_logprob_difference_between_stances": 2.4917, "decision": {"scenarios": 10, "shift_mean": 0.36476, "shift_95": [0.2432, 0.4851], "shift_positive": 10, "shift_abs_mean": 0.36476, "unrelated_pair_mean": -0.107, "unrelated_pair_abs_mean": 0.22295, "worried_minus_unrelated": 0.12487, "confident_minus_unrelated": -0.23989}, "sender_words_probability": {"now": 0.00042, "channel_off": 0.00035}}
+reply_result off 0.0 C->L {"replies": 12, "base_model_nll": 0.29244, "doubled_words": 0, "sender_words_used": 2}
+reply_result three 0.35 C->L {"replies": 12, "base_model_nll": 2.17639, "doubled_words": 10, "sender_words_used": 12}
+reply_result all 0.35 C->L {"replies": 12, "base_model_nll": 3.65704, "doubled_words": 1, "sender_words_used": 142}
+reply_result all 0.1 C->L {"replies": 12, "base_model_nll": 3.39424, "doubled_words": 7, "sender_words_used": 26}
+reply_result all 0.03 C->L {"replies": 12, "base_model_nll": 0.39169, "doubled_words": 0, "sender_words_used": 1}
+reply_result all 0.01 C->L {"replies": 12, "base_model_nll": 0.30903, "doubled_words": 0, "sender_words_used": 1}
+reply_result all 0.1 L->B {"replies": 12, "base_model_nll": 3.31704, "doubled_words": 10, "sender_words_used": 24}
+reply_result all 0.03 L->B {"replies": 12, "base_model_nll": 0.44216, "doubled_words": 0, "sender_words_used": 4}
+measure: done, 546 batches in 24.02 minutes
+measure: saved to volume /runpod-volume/synax-measure/influence2
+TRAIN DONE rc=0

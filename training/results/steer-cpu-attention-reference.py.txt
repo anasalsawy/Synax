@@ -1,0 +1,46 @@
+"""Exact reference for shared attention: the unpatched model, given the sender's generated K/V as extra past."""
+import torch, influence as base, steer
+from synax.brains.model import HFBundle
+from synax.shared_mind.attention import _rope
+from transformers import DynamicCache
+torch.manual_seed(0); torch.set_grad_enabled(False)
+b = HFBundle('/home/claude/realtest/model'); tok = b.tokenizer; m = b.shared
+tm = lambda t: t.replace("<think>\n\n</think>\n\n", "") if "<think>" not in (tok.chat_template or "") else t
+ids = lambda t: tok(tm(t), add_special_tokens=False)["input_ids"]
+sp = ids(steer.chat(f"{steer.ROLE['C']} {steer.NEUTRAL}", steer.SENDER_TASKS[0]) + steer.SENDER_OPENING)
+rp = ids(steer.chat(steer.ROLE['L'], "What is the capital of Egypt?"))
+# sender writes greedily on the unpatched model
+words = list(sp)
+for _ in range(13):
+    words.append(int(m(torch.tensor([words]), use_cache=False).logits[0, -1].argmax()))
+rot = (m.model.language_model if hasattr(m.model, "language_model") else m.model).rotary_emb
+cos, sin = rot(torch.zeros(1, 1, 1024), torch.arange(512)[None]); cos, sin = cos[0], sin[0]
+def reference(n):
+    seen = words[:len(sp) + n]
+    c = m(torch.tensor([seen]), use_cache=True).past_key_values
+    cache = DynamicCache(config=m.config)
+    if n:
+        for li, layer in enumerate(c.layers):
+            k = layer.keys[0, :, len(sp):].clone(); v = layer.values[:, :, len(sp):].clone()
+            d = len(sp)  # token at absolute position len(sp)+i moves to position i
+            k = _rope(k, cos[d], -sin[d])
+            cache.update(k[None], v, li)
+    cur, pos, past, out = list(rp), n, cache, []
+    first = None
+    for step in range(8):
+        r = m(torch.tensor([cur]), past_key_values=past, position_ids=torch.arange(pos, pos + len(cur))[None], use_cache=True)
+        lp = r.logits[0, -1].float().log_softmax(-1)
+        if first is None: first = lp
+        w = int(lp.argmax()); out.append(w); pos += len(cur); cur = [w]; past = r.past_key_values
+    return first, tok.decode(out)
+refs = {n: reference(n) for n in (0, 1, 4, 12)}
+for n, (_, text) in refs.items():
+    print("reference, peer words", n, repr(text), flush=True)
+bench = steer.Bench(b)
+senders = [sp] * 4
+for n in (0, 1, 4, 12):
+    r = bench.run(("attention", 0.0, True), "C", "L", senders, [rp] * 4, [[]] * 4, ahead=n, generate=1)
+    got = r["logps"][0, 0]
+    same = r["sender"][0][:n] == words[len(sp):len(sp) + n]
+    print("engine, peer words", n, "same sender words", same, "max |logp diff| top20",
+          float((got - refs[n][0])[refs[n][0].topk(20).indices].abs().max()), "engine top", repr(tok.decode([int(got.argmax())])), flush=True)

@@ -2,8 +2,8 @@
 
 Two existing mechanisms, joined to HogwildSession's decode step:
 
-1. In-batch layer fusion (_cross_mix): at layers
-   3/5/7 (CROSS_MIX_LAYERS) every row's last-token hidden
+1. In-batch layer fusion (_cross_mix): at every
+   decoder layer, each row's last-token hidden
    state moves part of the way toward a softmax-weighted mix of the rows
    allowed to steer it in the same forward step (an additive mask built from
    sharing_policy.can_inject): only listed lobe-to-lobe routes carry anything,
@@ -31,9 +31,6 @@ from ..brains.crossing import Crossing
 from ..brains.model import INJECT_SCALE, _hf_layer_modules
 from .sharing_policy import can_inject
 
-CROSS_MIX_LAYERS = (3, 5, 7)
-
-
 def _cross_mix(last_hidden: torch.Tensor, *, scale: float, mask: torch.Tensor | None = None) -> torch.Tensor:
     """Softmax mix across the batch: ``last_hidden`` is [N, H], one row per
     hand in this step (its last-token hidden state); each row moves part of the
@@ -59,7 +56,8 @@ def _cross_mix(last_hidden: torch.Tensor, *, scale: float, mask: torch.Tensor | 
 class LiveFusion:
     def __init__(self, session: Any, model: Any) -> None:
         self.session = session
-        self.layers = tuple(CROSS_MIX_LAYERS)
+        modules = _hf_layer_modules(model)
+        self.layers = tuple(range(len(modules)))  # activations are shared at every layer
         self.scale = float(os.environ.get("PERSONA_FUSE_SCALE", "0.35"))
         self.cross_scale = INJECT_SCALE * 0.05
         self._cross_mix = _cross_mix
@@ -69,9 +67,7 @@ class LiveFusion:
         self.device = next(model.parameters()).device
         self._bufs: dict[int, dict[str, torch.Tensor]] = {}
         self.cur: dict[str, torch.Tensor] | None = None
-        modules = _hf_layer_modules(model)
-        self.handles = [modules[idx].register_forward_hook(self._make_hook(i))
-                        for i, idx in enumerate(self.layers) if idx < len(modules)]
+        self.handles = [modules[i].register_forward_hook(self._make_hook(i)) for i in self.layers]
 
     # ---- fixed per-batch-size buffers (graph-safe) -------------------------------
     def buffers(self, B: int) -> dict[str, torch.Tensor]:
@@ -129,7 +125,7 @@ class LiveFusion:
             for b in range(B):
                 if b != a and may(hands[b], hands[a]):
                     mask[a, b] = 0.0
-        ext = torch.zeros(len(self.layers), B, self.hidden)
+        ext = bufs["ext"].zero_()  # filled on the model's device: one state per layer is large
         on = torch.zeros(B, 1)
         in_step = set(names)
         live = self.session._name_to_hand
@@ -140,7 +136,7 @@ class LiveFusion:
                     continue
                 sig = self.crossing.latest_ready(self._source(personas[a], other))
                 if sig is not None and isinstance(sig.payload, torch.Tensor):
-                    vecs.append(sig.payload.float().cpu())
+                    vecs.append(sig.payload.float().to(ext.device))
             if vecs:
                 ext[:, a] = torch.stack(vecs).mean(0)
                 on[a] = 1.0
@@ -148,7 +144,6 @@ class LiveFusion:
         receive = ((mask == 0).sum(1, keepdim=True) > 1) | (on > 0)
         bufs["receive"].copy_(receive, non_blocking=True)
         bufs["mask"].copy_(mask, non_blocking=True)
-        bufs["ext"].copy_(ext, non_blocking=True)
         bufs["on"].copy_(on, non_blocking=True)
         self.cur = bufs
 

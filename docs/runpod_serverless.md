@@ -1,6 +1,15 @@
 # RunPod serverless deployment
 
-Not yet deployed from this repository. Nothing here builds or deploys on push.
+Nothing here builds or deploys on push.
+
+## Current deployment (2026-11-28)
+
+Endpoint `synax` (`q5qfhznh0c5dk2`), template `synax-d105d42` (`5e26iosr19`), load balancer,
+96 GB Blackwell, EUR-IS-1, volume `qms1ysimk0`, min 0, max 1, idle timeout 60 s. **No image was
+built**: the template starts a stock RunPod PyTorch image, clones the pinned public commit and
+installs the packages at boot, so cold starts depend on GitHub and PyPI. Only service-secret
+calls work (secrets `SYNAX_API_KEY`, `SYNAX_GATEWAY_SECRET`); the host URL is a placeholder, so
+users' own keys do not. The model test failed; see the architecture PROGRESS file.
 
 ## Image
 

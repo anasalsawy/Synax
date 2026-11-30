@@ -20,6 +20,7 @@ import types
 import torch
 import torch.nn.functional as F
 
+from .peer_reader import KINDS, lobe_index
 from .sharing_policy import can_attend, is_lane_task
 
 
@@ -61,10 +62,15 @@ class SharedAttention:
     A caller claiming/releasing personas outside that lock can race.
     """
 
+    # Off unless set before use: a receiver-aware peer reader, directed attention, retained spans.
+    reader = comm = peer = None
+    n_pins = pin_cap = 0
+
     def __init__(self, model, n_hands: int, tasks: list | None = None,
                  n_personas: int = 0, persona_common_cap: int = 1024,
                  common_cap: int = 12288, static_cap: int = 256, hand_cap: int = 2048, view_cap: int = 0,
-                 n_ctx: int = 0, ctx_cap: int = 0, n_lanes: int = 0, lane_cap: int = 0):
+                 n_ctx: int = 0, ctx_cap: int = 0, n_lanes: int = 0, lane_cap: int = 0,
+                 n_pins: int = 0, pin_cap: int = 0):
         lm = model.model.language_model if hasattr(model.model, "language_model") else model.model
         self.rotary = lm.rotary_emb
         self.n = n_hands
@@ -84,6 +90,13 @@ class SharedAttention:
         self.views = view_cap > 0      # per-hand private region for the latest tool result
         self.segattn = False           # set by enable_static
         self.targets: dict[int, str] = {}  # hand -> region its new tokens go to (default: its step)
+        # Both optional, both off unless set before enable_static / the first step:
+        self.reader = None            # peer_reader.PeerReader: read live peers beside local attention
+        self.comm = None              # signals.Signals: directed attention and coverage
+        self.n_pins, self.pin_cap = n_pins, pin_cap if n_pins else 0
+        self.pub: dict = {}           # layer -> the reader's translated K/V of the peer block
+        self.hidden_in: dict = {}     # layer -> this forward's attention input (static reader path)
+        self.peer = None              # this step's peer plan (eager reader path)
         self._persona_slot: dict = {}        # persona_id -> claimed common{p} slot index
         self._persona_refcount: dict = {}    # persona_id -> live-hand count holding that slot
         self._free_persona_slots: list[int] = list(range(n_personas))
@@ -117,6 +130,9 @@ class SharedAttention:
             caps += [lane_cap] * n_lanes
         names += [f"hand{h}" for h in range(n_hands)]
         caps += [hand_cap] * n_hands
+        # retained copies of signalled spans, directly after the hands: together they are the peer block
+        names += [f"pin{i}" for i in range(n_pins)]
+        caps += [pin_cap] * n_pins
         if self.views:
             names += [f"view{h}" for h in range(n_hands)]
             caps += [view_cap] * n_hands
@@ -125,6 +141,9 @@ class SharedAttention:
             self.region[name] = (start, cap)
             start += cap
         self.total = start
+        first = self.region["hand0"][0]
+        self.peer_block = (first, n_hands * hand_cap + n_pins * self.pin_cap)  # (start, size)
+        self.peer_names = [f"hand{h}" for h in range(n_hands)] + [f"pin{i}" for i in range(n_pins)]
         self.length = {name: 0 for name in names}
         self._cos = self._sin = None
         self.layers, self.buf = [], {}
@@ -155,7 +174,9 @@ class SharedAttention:
         # the whole preallocated buffer. PERSONA_SEGATTN=0 = the dense path.
         import os as _os
         from .segattn import HAVE_TRITON
-        self.segattn = HAVE_TRITON and device.type == "cuda" and _os.environ.get("PERSONA_SEGATTN", "1") != "0"
+        # the kernel has no additive bias, no second softmax and gives no probabilities
+        self.segattn = (HAVE_TRITON and device.type == "cuda" and self.reader is None and self.comm is None
+                        and _os.environ.get("PERSONA_SEGATTN", "1") != "0")
         self.seg_start = torch.tensor([self.region[nm][0] for nm in self.names], dtype=torch.int32, device=device)
 
     def static_rows(self, B):
@@ -168,6 +189,15 @@ class SharedAttention:
                 seglen=torch.zeros(B, len(self.names), dtype=torch.int32, device=dev),
                 segstart=torch.zeros(B, len(self.names), dtype=torch.int32, device=dev),
                 mask=torch.full((B, 1, 1, self.total), float("-inf"), device=dev))
+            if self.reader is not None:
+                P = self.peer_block[1]
+                self.static[B].update(
+                    prot=torch.zeros(B, len(self.peer_names), dtype=torch.long, device=dev),
+                    pmask=torch.full((B, P), float("-inf"), device=dev),
+                    psig=torch.zeros(B, len(KINDS), P, device=dev),
+                    send=torch.zeros(B, dtype=torch.long, device=dev),
+                    recv=torch.zeros(B, 1, dtype=torch.long, device=dev),
+                    pwrite=torch.zeros(B, dtype=torch.long, device=dev))
         return self.static[B]
 
     def static_plan(self, hands):
@@ -201,6 +231,42 @@ class SharedAttention:
                 segstart[b, i] = s0 + skip
                 if mask is not None:
                     mask[b, s0 + skip:s0 + skip + n] = 0
+        if self.comm is not None:
+            rows = []
+            for b, h in enumerate(hands):
+                local = {nm: (self.region[nm][0] + skip, skip, n) for nm, n, skip in self.layout(h, 1)}
+                if mask is not None:
+                    self._bias(mask[b:b + 1], h, local)
+                rows.append(local)
+        if self.reader is not None:
+            peer = self._peer_plan(hands, 1)
+            P, off = self.peer_block
+            pmask = torch.full((B, off), float("-inf"))
+            psig = torch.zeros(B, len(KINDS), off)
+            prot = torch.zeros(B, len(self.peer_names), dtype=torch.long)
+            for b, h in enumerate(hands):
+                for i, nm in enumerate(self.peer_names):
+                    if nm not in peer["rows"][b]:
+                        continue
+                    col, skip, n = peer["rows"][b][nm]
+                    a = self.region[nm][0] - P + skip
+                    prot[b, i] = self.length[nm]
+                    pmask[b, a:a + n] = peer["mask"][b, col:col + n]
+                    psig[b, :, a:a + n] = peer["signals"][b, :, col:col + n]
+                    if self.comm is not None:
+                        rows[b][nm] = (a, skip, n)
+            if self.comm is not None:  # coverage is measured in the peer softmax
+                rows = [{nm: r[nm] for nm in self.peer_names if nm in r and nm in peer["rows"][b]}
+                        for b, r in enumerate(rows)]
+            bufs["prot"].copy_(prot, non_blocking=True)
+            bufs["pmask"].copy_(pmask, non_blocking=True)
+            bufs["psig"].copy_(psig, non_blocking=True)
+            bufs["send"].copy_(torch.tensor([lobe_index(self.lobes[h]) for h in hands]), non_blocking=True)
+            bufs["recv"].copy_(torch.tensor([[lobe_index(self.lobes[h])] for h in hands]), non_blocking=True)
+            bufs["pwrite"].copy_(write - P, non_blocking=True)
+        if self.comm is not None:
+            width = self.peer_block[1] if self.reader is not None else self.total
+            self.comm.select(hands, rows, width, bufs["write"].device)
         bufs["write"].copy_(write, non_blocking=True)
         bufs["kpos"].copy_(kpos, non_blocking=True)
         bufs["rot"].copy_(rot, non_blocking=True)
@@ -326,6 +392,88 @@ class SharedAttention:
             raise RuntimeError(f"persona {persona_id!r} has no claimed common slot")
         return f"common{self._persona_slot[persona_id]}"
 
+    def peers_of(self, h) -> list[int]:
+        """The other live hands h may attend to."""
+        task_h, lobe_h = self.tasks[h], self.lobes[h]
+        return [p for p in range(self.n) if p != h and self.tasks[p] is not None and p not in self.unseen
+                and can_attend(task_h, lobe_h, self.tasks[p], self.lobes[p])]
+
+    def _bias(self, mask, h, view) -> None:
+        """Add hand h's directed-attention bias to the readable columns of ``mask`` (1, ..., L).
+        view: {region: (first column, first token, tokens)}."""
+        for _, region, a, z, beta, *_ in self.comm.marks(h):
+            if region in view:
+                col, first, n = view[region]
+                lo, hi = max(a, first), min(z, first + n)
+                if lo < hi:
+                    mask[..., col + lo - first:col + hi - first] += beta
+
+    def _peer_plan(self, hands, T) -> dict:
+        """With a reader: what each row reads in the peer softmax.
+        regions: [(region, buffer start, width)], rot: per region the sender's length (a peer
+        token's position is how long ago it was written), mask [B, P] 0/-inf plus directed bias,
+        signals [B, kinds, P], rows[b] = {region: (column, first token, tokens)}."""
+        views = []
+        for h in hands:
+            seen = {}
+            for p in self.peers_of(h):
+                name = f"hand{p}"
+                skip = min(self.prompt_len.get(p, 0), self.length[name])
+                if self.length[name] - skip > 0:
+                    seen[name] = (skip, self.length[name] - skip)
+            for name in (self.comm.pins_for(h) if self.comm is not None else []):
+                seen[name] = (0, self.length[name])
+            views.append(seen)
+        regions, cols, col = [], {}, 0
+        for name in self.peer_names:
+            width = max((sum(v[name]) for v in views if name in v), default=0)
+            if width:
+                regions.append((name, self.region[name][0], width))
+                cols[name] = col
+                col += width
+        B = len(hands)
+        mask = torch.full((B, col), float("-inf"))
+        signals = torch.zeros(B, len(KINDS), col)
+        rows = []
+        for b, h in enumerate(hands):
+            mine = {name: (cols[name] + skip, skip, n) for name, (skip, n) in views[b].items()}
+            for c, _, n in mine.values():
+                mask[b, c:c + n] = 0
+            if self.comm is not None:
+                self._bias(mask[b:b + 1], h, mine)
+                for _, region, a, z, _, kind, _ in self.comm.marks(h):
+                    if region in mine:
+                        c, first, n = mine[region]
+                        lo, hi = max(a, first), min(z, first + n)
+                        if lo < hi:
+                            signals[b, kind, c + lo - first:c + hi - first] = 1
+            rows.append(mine)
+        return {"regions": regions, "rot": [self.length[name] for name, _, _ in regions],
+                "mask": mask, "signals": signals, "rows": rows}
+
+    def copy_to_pin(self, h: int, a: int, b: int, pin: int) -> None:
+        """Retain hand h's tokens [a, b) in pin{pin} (keys re-rotated to start at index 0)."""
+        src, _ = self.region[f"hand{h}"]
+        name = f"pin{pin}"
+        dst, _ = self.region[name]
+        n = b - a
+        for li, (k_buf, v_buf) in self.buf.items():
+            cos, sin = self.cos_sin(a + 1, k_buf)
+            k_buf[:, dst:dst + n] = _rope(k_buf[:, src + a:src + b].clone(), cos[a], -sin[a])
+            v_buf[:, dst:dst + n] = v_buf[:, src + a:src + b].clone()
+            if li in self.pub:  # the translated copy, under the sender's lobe
+                P = self.peer_block[0]
+                pk, pv = self.pub[li]
+                pk[:, dst - P:dst - P + n] = _rope(pk[:, src - P + a:src - P + b].clone(), cos[a], -sin[a])
+                pv[:, dst - P:dst - P + n] = pv[:, src - P + a:src - P + b].clone()
+        self.length[name] = n
+
+    def published(self, li: int, like) -> tuple:
+        if li not in self.pub:
+            shape = (like.shape[0], self.peer_block[1], like.shape[-1])
+            self.pub[li] = (like.new_zeros(shape), like.new_zeros(shape))
+        return self.pub[li]
+
     def layout(self, h, T=1):
         """The regions hand h attends over, queried with its own activations.
 
@@ -334,16 +482,17 @@ class SharedAttention:
         excluded.
         """
         task_h, lobe_h = self.tasks[h], self.lobes[h]
-        peers = [p for p in range(self.n) if p != h and self.tasks[p] is not None and p not in self.unseen
-                 and can_attend(task_h, lobe_h, self.tasks[p], self.lobes[p])]
+        peers = self.peers_of(h)
         # V: each peer's latest screen sits right before that peer's live step, so L and
         # same-task hands hold the visual state of every tab they can see.
         names = self.history_regions_visible(task_h, lobe_h)
         if h in self.ctx_of:
             names.append(self.ctx_of[h])  # this hand's group's shared prompt prefix, written once
         names.append("step_header")
-        for p in peers:
-            names += ([f"view{p}"] if self.views else []) + [f"hand{p}"]
+        if self.reader is None:  # with a reader, peers are read beside this softmax, not inside it
+            for p in peers:
+                names += ([f"view{p}"] if self.views else []) + [f"hand{p}"]
+            names += self.comm.pins_for(h) if self.comm is not None else []
         names += ["sep"]
         names += ([f"view{h}"] if self.views else []) + [f"hand{h}"]
         w = self.write_region(h)
@@ -385,6 +534,26 @@ class SharedAttention:
                     vis = n - (T - 1 - t) if nm == self.write_region(hands[b]) else n
                     mask[b, t, col + skip:col + skip + vis] = 0
                 col += width
+        rows = [{} for _ in hands]
+        if self.comm is not None:
+            for b, h in enumerate(hands):
+                col = 0
+                for nm, (_, width) in zip(names, regions):
+                    _, n, skip = views[b][1].get(nm, (0, 0, 0))
+                    if n:
+                        vis = n - (T - 1) if nm == self.write_region(h) else n
+                        rows[b][nm] = (col + skip, skip, vis)
+                    col += width
+                self._bias(mask[b:b + 1], h, rows[b])
+        self.peer = self._peer_plan(hands, T) if self.reader is not None else None
+        if self.comm is not None:
+            if self.peer is not None:  # coverage is measured in the peer softmax
+                self.comm.select(hands, self.peer["rows"], self.peer["mask"].shape[1], device)
+            else:
+                self.comm.select(hands, rows, mask.shape[-1], device)
+        if self.peer is not None:
+            self.peer = dict(self.peer, mask=self.peer["mask"].to(device), signals=self.peer["signals"].to(device),
+                             recv=torch.tensor([lobe_index(self.lobes[h]) for h in hands], device=device))
         return regions, rot.to(device), mask.to(device)[:, None, None]
 
     def drop_common(self, common_name: str, a: int, b: int):
@@ -494,6 +663,8 @@ def _shared_forward(self, hidden_states, position_embeddings=None, attention_mas
     v = self.v_proj(hidden_states).view(B, T, -1, hd).transpose(1, 2)        # [B, Hkv, T, D]
     k_buf, v_buf = st.kv(self, k)
     if st.mode == "static":
+        if st.reader is not None:
+            st.hidden_in[self.layer_idx] = hidden_states
         return _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B)
     cos, sin = st.cos_sin(st.total, k)
     if st.mode == "prompt":
@@ -520,6 +691,13 @@ def _shared_forward(self, hidden_states, position_embeddings=None, attention_mas
                 raise RuntimeError(f"{st.write_region(h)} is full")
             k_buf[:, start + j:start + j + T] = _rope(k[r], cos[j:j + T], sin[j:j + T])
             v_buf[:, start + j:start + j + T] = v[r]
+            if st.reader is not None and st.reader.has(self.layer_idx) and st.write_region(h) in st.peer_names:
+                at = start + j - st.peer_block[0]
+                pk, pv = st.published(self.layer_idx, k_buf)
+                sender = torch.full((T,), lobe_index(st.lobes[h]), device=k.device)
+                tk, tv = st.reader.translate(self.layer_idx, k[r], v[r], sender)
+                pk[:, at:at + T] = _rope(tk, cos[j:j + T], sin[j:j + T])
+                pv[:, at:at + T] = tv
         if self.layer_idx == st.first:
             st.plan = st.decode_plan(hands, q.device, T)
         regions, rot, mask = st.plan
@@ -534,13 +712,43 @@ def _shared_forward(self, hidden_states, position_embeddings=None, attention_mas
             out = out + torch.einsum("bkgtl,kld->bkgtd", p[..., o:o + n], v_buf[:, s:s + n])
             o += n
         out = out.reshape(B, -1, T, hd)
+        if st.comm is not None and st.reader is None:
+            st.comm.observe(self.layer_idx, p.float().mean((1, 2))[:, -1])
+        extra = None
+        if st.reader is not None and st.reader.has(self.layer_idx) and st.peer["regions"]:
+            extra = _peer_attend(self, st, q, hidden_states, cos, sin)
         if self.layer_idx == st.last:
             for h in hands:
                 st.length[st.write_region(h)] += T
     out = out.transpose(1, 2).reshape(B, T, -1)
+    if st.mode != "prompt" and extra is not None:
+        out = out + extra.to(out.dtype)
     if gate is not None:
         out = out * torch.sigmoid(gate)
     return self.o_proj(out), None
+
+
+def _peer_attend(self, st, q, hidden, cos, sin):
+    """The reader's second softmax, over the permitted peers (eager path)."""
+    li, reader, plan = self.layer_idx, st.reader, st.peer
+    B, _, T, hd = q.shape
+    pk, pv = st.published(li, st.buf[li][0])
+    Hkv, G = pk.shape[0], q.shape[1] // pk.shape[0]
+    recv = plan["recv"][:, None].expand(B, T)
+    qq = reader.query(li, q, recv)                                                  # [B, H, T, D]
+    qt = qq.transpose(1, 2)
+    P = st.peer_block[0]
+    scores, values = [], []
+    for (name, start, width), turn in zip(plan["regions"], plan["rot"]):
+        qr = _rope(qt, cos[turn], sin[turn]).reshape(B, T, Hkv, G, hd)
+        keys = pk[:, start - P:start - P + width]
+        scores.append(torch.einsum("btkgd,kld->bkgtl", qr, keys.float()))
+        values.append(pv[:, start - P:start - P + width])
+    scores = torch.cat(scores, -1) * self.scaling + plan["mask"][:, None, None, None]
+    out, p = reader.combine(li, qq, scores, values, hidden, recv, plan["signals"])
+    if st.comm is not None:
+        st.comm.observe(li, p.mean(1)[:, -1])
+    return out
 
 
 def _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B):
@@ -554,6 +762,9 @@ def _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B):
     Hkv = k_buf.shape[0]
     G = q.shape[1] // Hkv
     R = len(st.names)
+    extra = None
+    if st.reader is not None and st.reader.has(self.layer_idx):
+        extra = _static_peers(self, st, q, k, v, bufs, cos, sin, B)
     qt = q[:, :, 0][:, None].expand(-1, R, -1, -1)                                     # [B, R, H, D]
     rot = bufs["rot"]
     if st.segattn:
@@ -568,9 +779,41 @@ def _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B):
                         for i, (s, n) in enumerate(st.region[nm] for nm in st.names)], -1)
     p = torch.softmax(scores.float() * self.scaling + bufs["mask"], -1).to(v.dtype)  # [B, Hkv, G, L]
     out = torch.einsum("bkgl,kld->bkgd", p, v_buf).reshape(B, 1, -1)
+    if st.comm is not None and st.reader is None:
+        st.comm.observe(self.layer_idx, p.float().mean((1, 2)))
+    if extra is not None:
+        out = out + extra.to(out.dtype)
     if gate is not None:
         out = out * torch.sigmoid(gate)
     return self.o_proj(out), None
+
+
+def _static_peers(self, st, q, k, v, bufs, cos, sin, B):
+    """Publish this step's tokens, then read the whole peer block under the static peer mask
+    (fixed shapes). Rows with nothing to read get nothing: all their attention goes to the sink."""
+    li, reader = self.layer_idx, st.reader
+    pk, pv = st.published(li, st.buf[li][0])
+    # read first: a peer's token written in this same step is not yet visible
+    Hkv, G, hd = pk.shape[0], q.shape[1] // pk.shape[0], q.shape[-1]
+    qq = reader.query(li, q, bufs["recv"])                                           # [B, H, 1, D]
+    S = len(st.peer_names)
+    qt = qq[:, :, 0][:, None].expand(-1, S, -1, -1)
+    turn = bufs["prot"]
+    qr = _rope(qt, cos[turn][:, :, None], sin[turn][:, :, None]).reshape(B, S, Hkv, G, hd)
+    P = st.peer_block[0]
+    scores = torch.cat([torch.einsum("bkgd,kld->bkgl", qr[:, i], pk[:, s - P:s - P + n].float())
+                        for i, (s, n) in enumerate(st.region[nm] for nm in st.peer_names)], -1)
+    scores = (scores * self.scaling + bufs["pmask"][:, None, None])[:, :, :, None]
+    hidden = st.hidden_in[li]
+    out, p = reader.combine(li, qq, scores, [pv], hidden, bufs["recv"], bufs["psig"])
+    if st.comm is not None:
+        st.comm.observe(li, p.mean(1)[:, -1])
+    tk, tv = reader.translate(li, k[:, :, 0].transpose(0, 1), v[:, :, 0].transpose(0, 1), bufs["send"])
+    pos = bufs["kpos"]
+    tk = _rope(tk.transpose(0, 1), cos[pos][:, None], sin[pos][:, None])              # [B, Hkv, D]
+    pk.index_copy_(1, bufs["pwrite"], tk.transpose(0, 1))
+    pv.index_copy_(1, bufs["pwrite"], tv)
+    return out
 
 
 class GraphDecoder:

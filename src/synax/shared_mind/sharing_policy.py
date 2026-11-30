@@ -51,6 +51,23 @@ ACTIVATION_ROUTES = frozenset({
 SAME_LANE_ONLY = frozenset({(BIG_R, WORKER), (WORKER, WORKER)})
 
 
+# (issuer, target) pairs open to directed attention: drawing a hand's attention
+# to a span it may already read. Attention only -- nothing is added to the
+# target's states, so a route here opens no activation route. The owner's
+# examples are L to B, C on contradicting evidence, B on a requirement and R on
+# a discovery; the targets chosen for B, R and r are this build's choice.
+# V observes: it directs nobody.
+DIRECTION_ROUTES = frozenset({
+    (L, B),
+    (C, L), (C, B), (C, BIG_R), (C, WORKER), (C, V),
+    (B, L), (B, B), (B, BIG_R), (B, WORKER),
+    (BIG_R, L), (BIG_R, B), (BIG_R, BIG_R), (BIG_R, WORKER),
+    (WORKER, BIG_R), (WORKER, WORKER),
+})
+# Of those, the routes that stay inside one operational lane.
+SAME_LANE_DIRECTION = frozenset({(BIG_R, WORKER), (WORKER, BIG_R), (WORKER, WORKER)})
+
+
 def lobe_of(name: str) -> str | None:
     """The lobe of a hand, from the last part of its name."""
     leaf = name.rsplit(".", 1)[-1]
@@ -96,3 +113,13 @@ def can_inject(sender_task, sender, receiver_task, receiver) -> bool:
     if (sender, receiver) not in ACTIVATION_ROUTES:
         return False
     return (sender, receiver) not in SAME_LANE_ONLY or sender_task == receiver_task
+
+
+def can_direct(issuer_task, issuer, target_task, target) -> bool:
+    """May a hand of lobe ``issuer`` draw the attention of a hand of lobe
+    ``target``? What it points at must also pass can_attend for both."""
+    if not _same_persona(issuer_task, target_task):
+        return False
+    if (issuer, target) not in DIRECTION_ROUTES:
+        return False
+    return (issuer, target) not in SAME_LANE_DIRECTION or issuer_task == target_task

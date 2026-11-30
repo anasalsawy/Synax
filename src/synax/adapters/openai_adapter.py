@@ -154,6 +154,9 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
                                       completion_id=completion_id, created=created)
         # Tools belong to execution; the interface keeps them from every other lobe.
         turn_options = dict(tools=tools, tool_choice=body.get("tool_choice"), conversation_key=conversation_key)
+        # The caller may require the reply to end with a real verification result.
+        if body.get("sawii_require_verification") or request.headers.get("x-sawii-require-verification") == "1":
+            turn_options["require_verification"] = True
 
         text_parts: list[str] = []
         b_fact, b_queue, feed_done, time_note = "", None, asyncio.Event(), ""
@@ -191,6 +194,7 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
         if not stream:
             tool_calls: list[dict] = []
             finish_reason = "stop"
+            verification = None
             try:
                 async for ev in interface.stream(
                     pid, conversation, b_fact=b_fact, l_budget=max_tokens, cancel_event=cancel_event, b_inject=b_queue, messages=messages, time_note=time_note,
@@ -209,6 +213,7 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
                         })
                     elif ev.type == "done":
                         finish_reason = ev.finish_reason or "stop"
+                        verification = getattr(ev, "verification", None)
             finally:
                 cancel_event.set()
                 watcher.cancel()
@@ -218,6 +223,7 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
             if tool_calls:
                 message["tool_calls"] = tool_calls
             return JSONResponse({
+                **({"sawii_verification": verification} if verification else {}),
                 "id": completion_id,
                 "object": "chat.completion",
                 "created": created,
@@ -282,6 +288,8 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
                             "model": model_name,
                             "choices": [{"index": 0, "delta": {}, "finish_reason": ev.finish_reason or "stop"}],
                         }
+                        if getattr(ev, "verification", None):
+                            final["sawii_verification"] = ev.verification
                         yield f"data: {json.dumps(final)}\n\n"
             finally:
                 cancel_event.set()

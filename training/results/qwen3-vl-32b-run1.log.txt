@@ -1,0 +1,85 @@
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+torch 2.8.0+cu129 requires triton==3.4.0; platform_system == "Linux", but you have triton 3.5.1 which is incompatible.
+boot: installed at 19:29:54
+train 2000
+val 100
+test 250
+boot: volume free bytes 356810829004800
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+placement {"device": "cuda", "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "parameters_by_device": {"cuda:0": 1506}}
+parity_with_live_engine {"episodes": 15, "next_words": 99, "next_word_agreement": 0.9798, "median_logprob_gap": 1.2644}
+baseline_val_open {"all": {"acc": 0.51, "loss": 4.0289, "n": 100}, "correction": {"acc": 0.25, "loss": 2.5245, "n": 20}, "ignore": {"acc": 0.4, "loss": 3.6857, "n": 20}, "live_relay": {"acc": 0.9, "loss": 0.2276, "n": 20}, "lobe B": {"acc": 0.56, "loss": 2.8162, "n": 25}, "lobe L": {"acc": 0.6, "loss": 3.2341, "n": 25}, "lobe R": {"acc": 0.4, "loss": 4.6149, "n": 25}, "lobe r": {"acc": 0.48, "loss": 5.4505, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0532, "n": 20}, "signal": {"acc": 0.0, "loss": 13.6536, "n": 20}}
+baseline_test_open {"all": {"acc": 0.228, "loss": 4.2165, "n": 250}, "correction": {"acc": 0.12, "loss": 4.0989, "n": 50}, "ignore": {"acc": 0.22, "loss": 3.4763, "n": 50}, "live_relay": {"acc": 0.3, "loss": 1.5468, "n": 50}, "lobe B": {"acc": 0.185, "loss": 4.3731, "n": 65}, "lobe L": {"acc": 0.231, "loss": 4.2839, "n": 65}, "lobe R": {"acc": 0.2, "loss": 4.4754, "n": 60}, "lobe r": {"acc": 0.3, "loss": 3.7149, "n": 60}, "relay": {"acc": 0.5, "loss": 0.7312, "n": 50}, "signal": {"acc": 0.0, "loss": 11.2291, "n": 50}}
+baseline_test_closed {"all": {"acc": 0.084, "loss": 5.2097, "n": 250}, "correction": {"acc": 0.0, "loss": 4.7464, "n": 50}, "ignore": {"acc": 0.42, "loss": 0.6528, "n": 50}, "live_relay": {"acc": 0.0, "loss": 4.8756, "n": 50}, "lobe B": {"acc": 0.077, "loss": 5.1779, "n": 65}, "lobe L": {"acc": 0.077, "loss": 5.2597, "n": 65}, "lobe R": {"acc": 0.117, "loss": 5.1271, "n": 60}, "lobe r": {"acc": 0.067, "loss": 5.2725, "n": 60}, "relay": {"acc": 0.0, "loss": 4.5474, "n": 50}, "signal": {"acc": 0.0, "loss": 11.2262, "n": 50}}
+step 20 loss 3.3731 retention_kl 0.0085 30s peak_gpu 39.0GiB
+step 40 loss 2.8267 retention_kl 0.0191 59s peak_gpu 39.8GiB
+step 60 loss 2.7695 retention_kl 0.1071 88s peak_gpu 39.8GiB
+step 80 loss 0.8950 retention_kl 0.1194 116s peak_gpu 39.9GiB
+step 100 loss 2.0869 retention_kl 0.0721 144s peak_gpu 39.9GiB
+step 120 loss 1.5282 retention_kl 0.0860 172s peak_gpu 39.9GiB
+step 140 loss 0.9364 retention_kl 0.1880 199s peak_gpu 40.0GiB
+val_step_150 {"all": {"acc": 0.82, "loss": 0.8514, "n": 100}, "correction": {"acc": 0.7, "loss": 0.8658, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0027, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0125, "n": 20}, "lobe B": {"acc": 0.92, "loss": 0.4703, "n": 25}, "lobe L": {"acc": 0.72, "loss": 1.9824, "n": 25}, "lobe R": {"acc": 0.8, "loss": 0.3433, "n": 25}, "lobe r": {"acc": 0.84, "loss": 0.6096, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0003, "n": 20}, "signal": {"acc": 0.4, "loss": 3.3755, "n": 20}}
+step 160 loss 0.1481 retention_kl 0.0666 242s peak_gpu 40.0GiB
+step 180 loss 0.9038 retention_kl 0.0976 270s peak_gpu 40.0GiB
+step 200 loss 0.4465 retention_kl 0.0903 298s peak_gpu 40.0GiB
+step 220 loss 0.4994 retention_kl 0.0563 326s peak_gpu 40.0GiB
+step 240 loss 0.7707 retention_kl 0.0533 354s peak_gpu 40.0GiB
+step 260 loss 0.5744 retention_kl 0.0473 381s peak_gpu 40.0GiB
+step 280 loss 0.3686 retention_kl 0.0716 410s peak_gpu 40.0GiB
+step 300 loss 0.4677 retention_kl 0.0496 437s peak_gpu 40.0GiB
+val_step_300 {"all": {"acc": 0.79, "loss": 0.6273, "n": 100}, "correction": {"acc": 0.95, "loss": 0.0169, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0005, "n": 20}, "live_relay": {"acc": 0.95, "loss": 0.0519, "n": 20}, "lobe B": {"acc": 0.8, "loss": 0.3531, "n": 25}, "lobe L": {"acc": 0.92, "loss": 0.3651, "n": 25}, "lobe R": {"acc": 0.64, "loss": 1.2625, "n": 25}, "lobe r": {"acc": 0.8, "loss": 0.5285, "n": 25}, "relay": {"acc": 0.9, "loss": 0.8499, "n": 20}, "signal": {"acc": 0.15, "loss": 2.2173, "n": 20}}
+step 320 loss 0.4974 retention_kl 0.0671 480s peak_gpu 40.0GiB
+step 340 loss 0.8346 retention_kl 0.0849 508s peak_gpu 40.0GiB
+step 360 loss 0.4194 retention_kl 0.0466 536s peak_gpu 40.0GiB
+step 380 loss 0.4064 retention_kl 0.0883 564s peak_gpu 40.0GiB
+step 400 loss 0.5503 retention_kl 0.0561 592s peak_gpu 40.0GiB
+step 420 loss 0.8370 retention_kl 0.0746 619s peak_gpu 40.0GiB
+step 440 loss 0.2857 retention_kl 0.0260 647s peak_gpu 40.0GiB
+val_step_450 {"all": {"acc": 0.83, "loss": 0.5127, "n": 100}, "correction": {"acc": 0.95, "loss": 0.0157, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0007, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.88, "loss": 0.4714, "n": 25}, "lobe L": {"acc": 0.84, "loss": 0.4707, "n": 25}, "lobe R": {"acc": 0.8, "loss": 0.571, "n": 25}, "lobe r": {"acc": 0.8, "loss": 0.5376, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.2, "loss": 2.547, "n": 20}}
+step 460 loss 0.3623 retention_kl 0.0570 691s peak_gpu 40.0GiB
+step 480 loss 0.4686 retention_kl 0.0458 719s peak_gpu 40.0GiB
+step 500 loss 0.5247 retention_kl 0.1436 747s peak_gpu 40.0GiB
+step 520 loss 0.3783 retention_kl 0.0792 774s peak_gpu 40.0GiB
+step 540 loss 0.3855 retention_kl 0.0422 802s peak_gpu 40.0GiB
+step 560 loss 0.7401 retention_kl 0.0751 830s peak_gpu 40.0GiB
+step 580 loss 0.5821 retention_kl 0.0602 858s peak_gpu 40.0GiB
+step 600 loss 0.4381 retention_kl 0.0513 886s peak_gpu 40.0GiB
+val_step_600 {"all": {"acc": 0.88, "loss": 0.3415, "n": 100}, "correction": {"acc": 1.0, "loss": 0.0066, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0008, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.88, "loss": 0.4313, "n": 25}, "lobe L": {"acc": 0.92, "loss": 0.2672, "n": 25}, "lobe R": {"acc": 0.88, "loss": 0.3414, "n": 25}, "lobe r": {"acc": 0.84, "loss": 0.3262, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.4, "loss": 1.7002, "n": 20}}
+step 620 loss 0.4557 retention_kl 0.0381 930s peak_gpu 40.0GiB
+step 640 loss 0.2597 retention_kl 0.0344 958s peak_gpu 40.0GiB
+step 660 loss 0.4822 retention_kl 0.0424 986s peak_gpu 40.0GiB
+step 680 loss 0.2909 retention_kl 0.0242 1014s peak_gpu 40.0GiB
+step 700 loss 0.3361 retention_kl 0.0268 1042s peak_gpu 40.0GiB
+step 720 loss 0.4507 retention_kl 0.0470 1070s peak_gpu 40.0GiB
+step 740 loss 0.4884 retention_kl 0.0175 1098s peak_gpu 40.0GiB
+val_step_750 {"all": {"acc": 0.83, "loss": 0.356, "n": 100}, "correction": {"acc": 1.0, "loss": 0.0002, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0001, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.8, "loss": 0.3695, "n": 25}, "lobe L": {"acc": 0.88, "loss": 0.3803, "n": 25}, "lobe R": {"acc": 0.84, "loss": 0.3266, "n": 25}, "lobe r": {"acc": 0.8, "loss": 0.3475, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.15, "loss": 1.7795, "n": 20}}
+step 760 loss 0.1098 retention_kl 0.0249 1141s peak_gpu 40.0GiB
+step 780 loss 0.4845 retention_kl 0.0260 1170s peak_gpu 40.0GiB
+step 800 loss 0.1768 retention_kl 0.0219 1200s peak_gpu 40.0GiB
+step 820 loss 0.3084 retention_kl 0.0332 1228s peak_gpu 40.0GiB
+step 840 loss 0.3521 retention_kl 0.0232 1256s peak_gpu 40.0GiB
+step 860 loss 0.3683 retention_kl 0.0470 1284s peak_gpu 40.0GiB
+step 880 loss 0.6563 retention_kl 0.0423 1312s peak_gpu 40.0GiB
+step 900 loss 0.4022 retention_kl 0.0216 1340s peak_gpu 40.0GiB
+val_step_900 {"all": {"acc": 0.81, "loss": 0.3569, "n": 100}, "correction": {"acc": 1.0, "loss": 0.0002, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0002, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.8, "loss": 0.4012, "n": 25}, "lobe L": {"acc": 0.8, "loss": 0.3499, "n": 25}, "lobe R": {"acc": 0.84, "loss": 0.3194, "n": 25}, "lobe r": {"acc": 0.8, "loss": 0.3571, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.05, "loss": 1.7841, "n": 20}}
+step 920 loss 0.5435 retention_kl 0.0432 1384s peak_gpu 40.0GiB
+step 940 loss 0.4489 retention_kl 0.0635 1412s peak_gpu 40.0GiB
+step 960 loss 0.1732 retention_kl 0.0199 1444s peak_gpu 40.0GiB
+step 980 loss 0.2385 retention_kl 0.0794 1475s peak_gpu 40.0GiB
+step 1000 loss 0.4092 retention_kl 0.0197 1506s peak_gpu 40.0GiB
+step 1020 loss 0.4359 retention_kl 0.0207 1534s peak_gpu 40.0GiB
+step 1040 loss 0.2265 retention_kl 0.0373 1566s peak_gpu 40.0GiB
+val_step_1050 {"all": {"acc": 0.84, "loss": 0.3313, "n": 100}, "correction": {"acc": 1.0, "loss": 0.0003, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0002, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.84, "loss": 0.357, "n": 25}, "lobe L": {"acc": 0.8, "loss": 0.3318, "n": 25}, "lobe R": {"acc": 0.84, "loss": 0.3292, "n": 25}, "lobe r": {"acc": 0.88, "loss": 0.3073, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.2, "loss": 1.6561, "n": 20}}
+step 1060 loss 0.4516 retention_kl 0.0565 1612s peak_gpu 40.0GiB
+step 1080 loss 0.2874 retention_kl 0.0477 1639s peak_gpu 40.0GiB
+step 1100 loss 0.2002 retention_kl 0.0150 1669s peak_gpu 40.0GiB
+val_step_1109 {"all": {"acc": 0.84, "loss": 0.3307, "n": 100}, "correction": {"acc": 1.0, "loss": 0.0003, "n": 20}, "ignore": {"acc": 1.0, "loss": 0.0002, "n": 20}, "live_relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "lobe B": {"acc": 0.84, "loss": 0.3621, "n": 25}, "lobe L": {"acc": 0.8, "loss": 0.3276, "n": 25}, "lobe R": {"acc": 0.84, "loss": 0.3268, "n": 25}, "lobe r": {"acc": 0.88, "loss": 0.3061, "n": 25}, "relay": {"acc": 1.0, "loss": 0.0, "n": 20}, "signal": {"acc": 0.2, "loss": 1.6527, "n": 20}}
+loss_history [[20, 3.3731], [40, 2.8267], [60, 2.7695], [80, 0.895], [100, 2.0869], [120, 1.5282], [140, 0.9364], [160, 0.1481], [180, 0.9038], [200, 0.4465], [220, 0.4994], [240, 0.7707], [260, 0.5744], [280, 0.3686], [300, 0.4677], [320, 0.4974], [340, 0.8346], [360, 0.4194], [380, 0.4064], [400, 0.5503], [420, 0.837], [440, 0.2857], [460, 0.3623], [480, 0.4686], [500, 0.5247], [520, 0.3783], [540, 0.3855], [560, 0.7401], [580, 0.5821], [600, 0.4381], [620, 0.4557], [640, 0.2597], [660, 0.4822], [680, 0.2909], [700, 0.3361], [720, 0.4507], [740, 0.4884], [760, 0.1098], [780, 0.4845], [800, 0.1768], [820, 0.3084], [840, 0.3521], [860, 0.3683], [880, 0.6563], [900, 0.4022], [920, 0.5435], [940, 0.4489], [960, 0.1732], [980, 0.2385], [1000, 0.4092], [1020, 0.4359], [1040, 0.2265], [1060, 0.4516], [1080, 0.2874], [1100, 0.2002]]
+best {"step": 600, "val_acc": 0.88, "train_minutes": 28.3}
+adapter_test_open {"all": {"acc": 0.788, "loss": 0.5088, "n": 250}, "correction": {"acc": 0.96, "loss": 0.1748, "n": 50}, "ignore": {"acc": 0.82, "loss": 0.3424, "n": 50}, "live_relay": {"acc": 0.88, "loss": 0.2655, "n": 50}, "lobe B": {"acc": 0.8, "loss": 0.5755, "n": 65}, "lobe L": {"acc": 0.846, "loss": 0.3274, "n": 65}, "lobe R": {"acc": 0.65, "loss": 0.6776, "n": 60}, "lobe r": {"acc": 0.85, "loss": 0.4644, "n": 60}, "relay": {"acc": 1.0, "loss": 0.0111, "n": 50}, "signal": {"acc": 0.28, "loss": 1.7504, "n": 50}}
+adapter_test_closed {"all": {"acc": 0.228, "loss": 3.0591, "n": 250}, "correction": {"acc": 0.0, "loss": 4.5559, "n": 50}, "ignore": {"acc": 0.86, "loss": 0.222, "n": 50}, "live_relay": {"acc": 0.0, "loss": 4.3591, "n": 50}, "lobe B": {"acc": 0.185, "loss": 3.1496, "n": 65}, "lobe L": {"acc": 0.262, "loss": 3.0309, "n": 65}, "lobe R": {"acc": 0.183, "loss": 2.9288, "n": 60}, "lobe r": {"acc": 0.283, "loss": 3.1217, "n": 60}, "relay": {"acc": 0.0, "loss": 4.3982, "n": 50}, "signal": {"acc": 0.28, "loss": 1.7601, "n": 50}}
+solo_agreement_with_base {"L": 1.0, "B": 0.988, "R": 1.0, "r": 1.0}
+base_weights_unchanged true
+train: saved to volume /runpod-volume/synax-train/run1
+TRAIN DONE rc=0

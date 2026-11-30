@@ -60,7 +60,10 @@ class HogwildSession:
     def __init__(self, hf: Any, *, max_hands: int = 8, common_cap: int = 4096, hand_cap: int = 2048,
                  use_cuda_graph: bool = False, graph_max_batch: int = 6, graph_cache: int = 4,
                  n_personas: int = 0, persona_common_cap: int = 1024,
-                 n_ctx: int = 0, ctx_cap: int = 0, n_lanes: int = 0, lane_cap: int = 0):
+                 n_ctx: int = 0, ctx_cap: int = 0, n_lanes: int = 0, lane_cap: int = 0,
+                 adapters: Any = None, peer_reader: Any = None, signals: Any = None,
+                 n_pins: int = 8, pin_cap: int = 64, steering: Any = None,
+                 validated_overrides: Any = None, auto_steer: bool | None = None):
         # Sizing note: SharedAttention preallocates, PER LAYER, a KV buffer
         # of shape (num_kv_heads, common_cap + 2*256 + hand_cap*max_hands,
         # head_dim) -- this is on top of the model's own ~64GB of bf16
@@ -105,12 +108,39 @@ class HogwildSession:
         self.lane_cap = lane_cap
         self._free_ctx: list[str] = [f"ctx{i}" for i in range(n_ctx)] if (n_ctx and ctx_cap) else []
         self._ctx_refs: dict[str, int] = {}
+        import os
+        # Trained per-lobe adapters (shared_mind/lobe_adapters). Off unless a file is named.
+        self.adapters_source = adapters if adapters is not None else os.environ.get("PERSONA_ADAPTERS") or None
+        self._adapters = None
+        # Receiver-aware peer reading (shared_mind/peer_reader): off unless trained weights are named.
+        self.reader_source = peer_reader if peer_reader is not None else os.environ.get("PERSONA_PEER_READER") or None
+        # Directed attention, retention and coverage (shared_mind/signals): True, or Signals options.
+        if signals is None:
+            signals = os.environ.get("PERSONA_SIGNALS") == "1"
+        self.signal_options = ({} if signals is True else dict(signals)) if signals not in (False, None) else None
+        self.n_pins, self.pin_cap = n_pins, pin_cap
+        self.signals = None
+        # Activation steering on demand (shared_mind/steering): off unless a vector file is named.
+        self.steering_source = steering if steering is not None else os.environ.get("PERSONA_STEERING") or None
+        self.steering = None
+        self.validated_overrides = (validated_overrides if validated_overrides is not None
+                                    else os.environ.get("PERSONA_STEERING_VALIDATED") or None)
+        # shared_mind/authority.automatic: a neglected signal earns a recovery nudge. Off unless asked.
+        self.auto_steer = os.environ.get("PERSONA_AUTO_STEER") == "1" if auto_steer is None else bool(auto_steer)
+        self.authority = None
 
     def _ensure_started(self) -> SharedAttention:
         if self._st is not None:
             return self._st
         model = self.hf.shared
         lm = model.model.language_model if hasattr(model.model, "language_model") else model.model
+        if self.adapters_source is not None and self._adapters is None:
+            # Before attention is patched and before any graph capture. A bad file stops the start.
+            import os
+            from ..shared_mind.lobe_adapters import LiveAdapters
+            only = os.environ.get("PERSONA_ADAPTER_LOBES")
+            self._adapters = LiveAdapters(model, self.adapters_source,
+                                          only=[x.strip() for x in only.split(",")] if only else None)
         layer_modules = [
             layer.self_attn for layer in lm.layers
             if getattr(layer, "block_type", "full_attention") == "full_attention"
@@ -122,8 +152,15 @@ class HogwildSession:
             common_cap=self.common_cap, hand_cap=self.hand_cap,
             n_ctx=self.n_ctx, ctx_cap=self.ctx_cap,
             n_lanes=self.n_lanes, lane_cap=self.lane_cap,
+            n_pins=self.n_pins if self.signal_options is not None else 0, pin_cap=self.pin_cap,
         )
         self._st.mode = "hands"
+        if self.reader_source is not None:
+            from ..shared_mind.peer_reader import PeerReader
+            self._st.reader = PeerReader.load(model, self.reader_source)
+        if self.signal_options is not None:
+            from ..shared_mind.signals import Signals
+            self.signals = self._st.comm = Signals(self._st, **self.signal_options)
         if self.use_cuda_graph:
             # Preallocates buffers in the fixed static layout GraphDecoder
             # needs (same kv() buffers "hands"-mode prompt-fill writes into
@@ -141,6 +178,13 @@ class HogwildSession:
         if self._fusion is None and _os.environ.get("PERSONA_FUSION", "1") != "0":
             from ..shared_mind.fusion import LiveFusion
             self._fusion = LiveFusion(self, self.hf.shared)
+        if self.steering_source is not None and self.steering is None:
+            # After fusion's hooks, so a requested change is applied to the state the layer ends with.
+            from ..shared_mind.steering import Steering
+            self.steering = Steering(self, self.hf.shared, self.steering_source,
+                                     validated=self.validated_overrides)
+        from ..shared_mind.authority import Authority
+        self.authority = Authority(self)
         return self._st
 
     def shutdown(self) -> None:
@@ -157,8 +201,18 @@ class HogwildSession:
                 attn = getattr(layer, "self_attn", None)
                 if attn is not None and attn.layer_idx in self._orig_forwards:
                     attn.forward = self._orig_forwards[attn.layer_idx]
+                    attn.__dict__.pop("_shared", None)  # the layer must not keep the buffers alive
+            self._st.comm = None  # signals and the buffers refer to each other
+            if self._adapters is not None:
+                self._adapters.remove()
+                self._adapters = None
+            if self.steering is not None:
+                self.steering.close()
+                self.steering = None
             self._st = None
             self._graph = None
+            self.signals = None
+            self.authority = None
             self._name_to_hand.clear()
             self._free_hands = list(range(self.max_hands))
             self._free_ctx = [f"ctx{i}" for i in range(self.n_ctx)] if (self.n_ctx and self.ctx_cap) else []
@@ -217,6 +271,8 @@ class HogwildSession:
             st.lobes[h] = lobe_of(name)
             st.unseen.discard(h)
             self._name_to_hand[name] = h
+            if self.signals is not None:
+                self.signals.on_claim(h, name)
             return h
 
     def set_unseen(self, name: str, unseen: bool = True) -> None:
@@ -298,6 +354,8 @@ class HogwildSession:
                 st.unseen.discard(h)
                 self._name_to_hand[name] = h
                 hands.append(h)
+                if self.signals is not None:
+                    self.signals.on_claim(h, name)
             return hands
 
     def remove_hand(self, name: str) -> None:
@@ -317,12 +375,16 @@ class HogwildSession:
             if st is not None:
                 task = st.tasks[h]
                 persona_id = task[0] if isinstance(task, tuple) else None
+                if self.signals is not None:
+                    self.signals.on_remove(h)  # before the hand's words move
                 if h in st.unseen:
                     st.length[f"hand{h}"] = 0
                     st.unseen.discard(h)
                 elif st.length[f"hand{h}"] > 0:
                     st.finish_step(h)
                 st.prompt_len.pop(h, None)
+                if self.steering is not None:
+                    self.steering.forget(name)
                 if self._fusion is not None:
                     self._fusion.forget(persona_id, name)
                 st.tasks[h] = None
@@ -449,12 +511,18 @@ class HogwildSession:
             st = self._st
             h = self._name_to_hand[name]
             st.active = [h]
-            with torch.no_grad():
-                # Only the last position's next-word scores are used; the
-                # attention memory for every position is written either way.
-                out = None
-                for chunk in _chunks(input_ids):
-                    out = self.hf.shared(input_ids=chunk, use_cache=False, **_last_logits_only())
+            if self._adapters is not None:
+                self._adapters.prepare([st.lobes[h]])
+            try:
+                with torch.no_grad():
+                    # Only the last position's next-word scores are used; the
+                    # attention memory for every position is written either way.
+                    out = None
+                    for chunk in _chunks(input_ids):
+                        out = self.hf.shared(input_ids=chunk, use_cache=False, **_last_logits_only())
+            finally:
+                if self._adapters is not None:
+                    self._adapters.clear()
             return out.logits[:, -1, :]
 
     def step(self, names: list[str], cur_ids: torch.Tensor) -> torch.Tensor:
@@ -474,18 +542,78 @@ class HogwildSession:
             hands = [self._name_to_hand[n] for n in names]
             if self._fusion is not None:
                 self._fusion.prepare(hands, names)
+            if self._adapters is not None:
+                self._adapters.prepare([st.lobes[h] for h in hands])
+            if self.steering is not None:
+                self.steering.prepare(hands, names)
+            done = False
             try:
                 if self._graph is not None and len(hands) <= self.graph_max_batch:
                     tokens = cur_ids.reshape(-1).tolist()
-                    return self._graph.step(hands, tokens)  # already clones internally
-                st.active = hands
-                with torch.no_grad():
-                    out = self.hf.shared(input_ids=cur_ids, use_cache=False)
-                return out.logits[:, -1, :]
+                    logits = self._graph.step(hands, tokens)  # already clones internally
+                else:
+                    st.active = hands
+                    with torch.no_grad():
+                        logits = self.hf.shared(input_ids=cur_ids, use_cache=False).logits[:, -1, :]
+                if self.signals is not None:
+                    self.signals.after_step(hands)
+                    if self.auto_steer:
+                        self.authority.automatic()
+                done = True
+                return logits
             finally:
+                if self.steering is not None:
+                    self.steering.finish(hands, names) if done else self.steering.abort()
                 if self._fusion is not None:
                     self._fusion.publish(hands, names)
                     self._fusion.cur = None
+                if self._adapters is not None:
+                    self._adapters.clear()
+
+    # ---- directed attention (shared_mind/signals) ----------------------------------
+    def direct(self, issuer: str, target: str, source: str, start: int, end: int, kind: str, **kw):
+        """``issuer`` draws ``target``'s attention to tokens [start, end) of ``source``'s own words."""
+        from ..shared_mind.signals import Refused
+        with self._lock:
+            if self.signals is None:
+                raise Refused("directed attention is not enabled")
+            hands = self._name_to_hand
+            if not all(n in hands for n in (issuer, target, source)):
+                raise Refused("not a live hand")
+            return self.signals.direct(hands[issuer], hands[target], hands[source], start, end, kind, **kw)
+
+    def resolve(self, directive: int, by: str, reason: str = "resolved"):
+        with self._lock:
+            return self.signals.resolve(directive, self._name_to_hand[by], reason)
+
+    # ---- activation steering (shared_mind/steering) --------------------------------
+    def steer(self, issuer: str, target: str, behaviour: str | None = None, **kw):
+        """``issuer`` asks for a bounded change to ``target``'s states (sharing_policy.can_inject)."""
+        from ..shared_mind.steering import Refused
+        with self._lock:
+            if self.steering is None:
+                raise Refused("activation steering is not enabled")
+            if issuer not in self._name_to_hand:
+                raise Refused("not a live hand")
+            h = self._name_to_hand[issuer]
+            if h in self._st.unseen:
+                raise Refused("a hidden hand steers nobody")
+            return self.steering.request(self._st.tasks[h], self._st.lobes[h], target, behaviour, **kw)
+
+    def written(self, name: str) -> int | None:
+        """How many tokens are in this hand's own region. Read without the lock:
+        only the hand's own steps change it, and its owner asks between them."""
+        h = self._name_to_hand.get(name)
+        st = self._st
+        return None if h is None or st is None else st.length[f"hand{h}"]
+
+    def live_of(self, persona: Any, lobe: str) -> list[str]:
+        """The live hands of one lobe of one persona."""
+        st = self._st
+        if st is None:
+            return []
+        return [n for n, h in list(self._name_to_hand.items())
+                if isinstance(st.tasks[h], tuple) and st.tasks[h][0] == persona and st.lobes[h] == lobe]
 
     def live_hands(self) -> tuple[str, ...]:
         return tuple(self._name_to_hand.keys())

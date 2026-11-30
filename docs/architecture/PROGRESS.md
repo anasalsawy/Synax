@@ -49,28 +49,131 @@ size limits (harness settings, no code change).
   nothing stopped the claim.
 - Memory search results injected into B repeated earlier wrong answers back to it.
 
+## GPU run, 2026-11-28 (RunPod serverless, the target model)
+
+Code `d105d42`, `Qwen/Qwen3-VL-32B-Instruct-FP8` on a 96 GB Blackwell, default size limits, one
+8-turn session with tools really executed. Ready 126 s after the first request. Wrong secret: 401.
+
+| Requests | Tool calls | Turns done correctly | Time per request |
+|---|---|---|---|
+| 14 | 10 (9 succeeded, 1 malformed expression) | 1 of 8 | 17-60 s |
+
+- Defect: replies are garbled and repeat themselves; L writes `[execution called ...]` as text
+  instead of speaking about the result.
+- Defect: turns 6 and 7 ended with `hand step is too long; raise hand_cap`.
+- `summary.txt` was written with the right deadline and total, one turn late.
+
+**Cause of the garbling** (one-boot diagnostic, same commit and model, greedy, 48 words):
+
+| Path | L's answer |
+|---|---|
+| Stock model | clean |
+| Engine, L alone: eager, CUDA graph + segment attention, CUDA graph dense | identical to stock |
+| Attention shared among L, B, C | clean, wording shifts |
+| Activation sharing added (eager and CUDA graph) | broken: C's arithmetic appears in L's and B's text |
+
+The parameter-free activation mix (scale 0.35 at layers 3, 5, 7) corrupts this model's output.
+The same code on Qwen3-0.6B on CPU did not show it. The deployment still runs with it on; turning
+it off (`PERSONA_FUSION=0`) or changing it is the owner's decision.
+
+## Comprehension training, 2026-11-28 (new, `training/`)
+
+Per-lobe adapters trained on the 32B model on GPU: held-out 22.8% untrained to 78.8% trained
+(22.8% with channels closed). Attention comprehension learned. Activation was not validly tested: the
+episodes asked it to carry information, while document 7 gives it influence and steering. Adapters
+are not loaded by the live engine. Details: `training/README.md`.
+Earlier CPU runs on a 0.6B model were pipeline checks only; the owner has since asked for real
+model GPU training only, with no simulation runs.
+
+## Activation influence run 1, 2026-11-29 (GPU, $0.46 of the approved $1)
+
+Forbidden routes and scale 0 inject nothing (exactly equal outputs). Allowed routes change the
+receiver, but no steering toward the sender's stance shows above unrelated-sender noise at 0.05,
+0.15 or 0.35; 0.35 damages free text. Small sample (3 decision scenarios). Next step for activation
+is the owner's decision: change where and what is injected (e.g. middle layers) and measure again
+before training. Details: `training/README.md`.
+
+## Activation at every layer, 2026-11-29 (not pushed, not deployed; GPU $1.54 of a $2 cap)
+
+`LiveFusion` mixes at all 64 layers (the owner's instruction); 156 repository tests passed. At the
+unchanged default scale 0.35 this destroys output (replies become the sender's words), so it must not
+be deployed at that scale. 0.10 steers but still damages; 0.03 and 0.01 are clean and do not steer.
+Crossing at 0.03 steered without copying on one route; its damage is unmeasured. Details:
+`training/README.md`. Waiting on the owner: scale, and replacing the softmax weighting with a small
+fixed share.
+
+## Alternating-layer activation sharing, 2026-11-29 (test only; GPU $2.29 of a $3 cap)
+
+Tables and limits in `training/README.md`. Alternating shared/solo layers (final 1, 4 or 8 solo) did not remove the
+damage: at equal dose, influence, paragraph likelihood, reasoning and sender-word leakage were about the same as
+continuous sharing; latency overhead roughly halved; retention was higher only at a dose that breaks output. No
+configuration passed the criteria. Engine code, defaults and deployment unchanged; no training. The combined
+continuous run attempted first never started (no worker, $0) and is covered by phase 2 here. Not decided: any
+change to scale, schedule or injection method. RunPod balance after: $2.11.
+
+## Differential injection, CPU preparation, 2026-11-29 (test only; no GPU spend)
+
+`training/steer.py`: one middle-layer push; attention vs conventional, differential and
+differential with receiver length kept. 168 tests passed (steering, B-R boundary, neural routes,
+cognition). On Qwen3-0.6B the attention baseline collapses (matches an unpatched reference, so not
+an engine fault), so the attention comparison needs the 32B. With attention closed, differential
+passed the criteria weakly and conventional did not (`training/README.md`). GPU launcher prepared,
+waiting for the owner's approval. Production unchanged, nothing pushed.
+
+## Layer-32 experiment, 2026-11-29 (GPU, $1.03 of a $1.90 cap, stopped early)
+
+`training/layer32.py` (README section, `training/results/layer32-lite-gpu.json`). On the 32B, nothing
+shared: reasoning 6/8, facts 8/8. Persona-wide attention with senders thinking live: 0/8 and 1/8, with
+looping, echo and task takeover, for related and unrelated senders alike. Activation at layer 32 could
+not be judged on that reference. 66 harness tests, and 209 with the boundary, routing, cognition and
+comprehension suites, pass on CPU. Endpoint restored; production unchanged; no training.
+
+Open, owner's decision: how a lobe is to tell its peers' thinking from its own context (engine
+framing, or adapters trained on live concurrent thinking), before further activation tests.
+
+## Four configurations A-D, prepared 2026-11-30 (CPU only; no GPU spend)
+- A attention only; B + activation at layer 32; C + all layers; D + layers 0-31. Code, scenarios, training,
+  live-engine adapter loading and evaluation in `training/` (see its README). `tests/test_four.py` 20 passed;
+  all entry points ran on a tiny random model. Deployed server unchanged.
+- Estimate $16-28 (expected about $21); balance about $1.04. **Waiting for owner approval.**
+- Open owner decisions: activation blend and strength (engine blend carries almost nothing at middle
+  layers); closing attention to one sender in activation-only items; growing the 10 GB volume.
+
+## Neural communication, phases 1-6, 2026-11-30 (CPU only; no GPU spend)
+
+What is built, its switches and its measured limits: `neural_communication.md`. All new parts are off
+by default. 343 tests pass (before the last change to `training/validate_live.py`, which no test
+imports). `tools/persona_check.py`: 21 wired, 1 code not wired, 4 missing, as before this work.
+On Qwen3-0.6B: steering vectors move a forced choice on 6 of 7 behaviours (requirement at chance);
+live information transfer 0/6 in every condition; sender-derived steering has almost no effect.
+Nothing is validated on the 32B, nothing trained for the peer reader, nothing deployed or pushed.
+
+Waiting for the owner: GPU approval to run `training/validate_live.py` on the 32B (no training);
+approval for any training; the number of comparison configurations (four on record, five mentioned);
+whether the B and R steering routes and C-only strong steering are as intended.
+
 ## Mandate phases
 
 | Phase | Status | Detail |
 |---|---|---|
 | 1 Baseline | Partial | No latency or memory baseline. |
 | 2 Roles | Done on the box | Prompts and tool permissions for L, B, R, C, T. No host application here. |
-| 3 B-R relationship | Done on CPU | Documents 7 and 8: attention open both ways, activation routes enforced in fusion and Crossing, both channels tested apart. GPU paths unverified. |
+| 3 B-R relationship | Done on CPU | Documents 7 and 8: attention open both ways, activation routes enforced in fusion and Crossing, both channels tested apart. GPU decode paths match stock output with one hand; activation sharing corrupts the 32B output. |
 | 4 Shared cognition, dialogue | Partial | Sharing kept within the boundary. No typed objection channel; no test of semantic influence with a real model. |
 | 5 Verification, steering | Partial | Lane verifier and runtime record; steering not evaluated. |
 | 6 Concurrency | Partial | Concurrent lanes, duplicate suppression per response, cancellation, waiting for slots. Only paused lanes survive a restart. |
 | 7 Feature matrix | Started | MISSING.md is the inventory. |
 | 8 Remove obsolete | Done for this tree | Except one unused path inside the attention engine. |
 | 9 Cursor adapter | Partial | Chat Completions with streaming, tool calls and results tested in process. Responses API absent. |
-| 10 Deploy | Blocked | No RunPod access from the build session. |
+| 10 Deploy | Partial | Serverless endpoint deployed and reachable; the model test failed (above). |
 | 11 Verify in Cursor | Not started | Context caps are a likely blocker. |
 | 12 Handoff | Not started | |
 
 ## Next
 
 0. Owner's decisions on README section 8.
-1. Real model on the serverless GPU service (go-ahead given 2026-11-28): do L, B lanes and big Rs
-   write their blocks, are calls valid, is output coherent over long multi-turn sessions?
+1. Owner's decision on activation sharing for the 32B model (off, weaker, or trained first; see
+   the GPU run and `training/README.md`), then the 8-turn test again.
 2. Size context and hand caps for Cursor requests.
 3. Import from MISSING.md in the owner's order, adapted to this design. The product needs the host
    application and accounts first.

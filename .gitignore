@@ -3,6 +3,8 @@ __pycache__/
 *.db
 *.db-*
 *.jsonl
+!training/data/*.jsonl
+training/runs/
 .venv/
 .env
 .pytest_cache/

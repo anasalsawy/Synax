@@ -92,6 +92,15 @@ Role instructions stay private to the hand that was given them. Nothing crosses 
   running big R), R's `OBJECT:` / `CLARIFY:` lines into the B lane that gave the work, C's objections
   into B, each lane verifier's into its big R. Neither side waits for the other.
 
+**Directed attention and steering on demand** (opt-in, off by default; details in
+[`neural_communication.md`](neural_communication.md)):
+
+- `can_direct`: who may draw whose attention to a span it can already read. L to B; C to L, B, R, r
+  and V; B to L, B, R and r; R to L, B, R and its own workers; workers within their lane. V directs
+  nobody and nothing directs C. The B, R and r rows are this build's choice, awaiting the owner.
+- Steering requests use the activation routes above and no others. Strong steering and the validated
+  override are C's alone (a build choice); other routes carry nudges.
+
 What a big R is *told* is still its assignment and its own receipts. What it can *attend to* is the
 whole mind, including B's words and the stored conversation once it enters history.
 
@@ -136,6 +145,8 @@ whole mind, including B's words and the stored conversation once it enters histo
 | Proof of the turn flow | `tests/test_cognition.py` |
 | Proof of the HTTP server | `tests/test_server.py` |
 | Static wiring check | `tools/persona_check.py` |
+| Trained adapters, peer reader, signals, steering, C's authority | `shared_mind/` `lobe_adapters`, `peer_reader`, `signals`, `steering`, `authority` |
+| Runtime signals, verification | `brains/neural.py`, `brains/verification.py` |
 
 Settings (environment): `PERSONA_MAX_HANDS` 14, `PERSONA_HAND_CAP` 2048, `PERSONA_CTX_CAP` 8192,
 `PERSONA_N_CTX` 4, `PERSONA_N_LANES` (default half the hands, at least 4), `PERSONA_LANE_CAP`,
@@ -188,7 +199,9 @@ Nothing here has run on a GPU, a trained model or inside Cursor.
 - A lane report that contains no call may not be spoken by L in the same response.
 - The host application is not in this repository and is not converted ([MISSING](../MISSING.md)).
 - Responses API, structured outputs, audio interfaces: not added or not verified.
-- Role-specific activation steering, and mandate phases 7-12: not done.
+- Directed attention, the peer reader and steering are built and tested for mechanics on CPU only;
+  none is validated on the target model ([`neural_communication.md`](neural_communication.md)).
+  Mandate phases 7-12: not done.
 
 ## 8. Where the code differs from the Synax book
 
