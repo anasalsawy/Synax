@@ -325,9 +325,10 @@ class BigRound:
                     objected(words)
                     if marks is not None:  # C draws the lane's big R to it
                         mine = self._hand("")
-                        neural.point(self.host._session, marks, words,
-                                     [n for n in self.host._session.live_of(self.persona_id, "R")
-                                      if n.startswith(mine)], "contradiction", self._unsignalled)
+                        flagged = [n for n in self.host._session.live_of(self.persona_id, "R")
+                                   if n.startswith(mine)]
+                        neural.point(self.host._session, marks, words, flagged, "contradiction", self._unsignalled)
+                        neural.nudge(self.host._session, marks.hand, flagged, self._unsignalled)
 
         used = len(self.host.hf.tokenizer(prompt, add_special_tokens=False)["input_ids"])
         room = getattr(self.host._session, "hand_cap", 2048) - used - 24

@@ -13,6 +13,7 @@ removed, so adding and removing hands is elastic on top of fixed capacity.
 from __future__ import annotations
 
 import asyncio
+import warnings
 from typing import Any
 
 import torch
@@ -216,7 +217,13 @@ class HogwildSession:
             # per batch size on first use in step(), not here.
             like = next(self.hf.shared.parameters())
             self._st.enable_static(like.device, like.dtype)
-            self._graph = GraphDecoder(self.hf.shared, self._st, max_cached_graphs=self.graph_cache)
+            if self._st.segattn or self._st.reader is not None:
+                self._graph = GraphDecoder(self.hf.shared, self._st, max_cached_graphs=self.graph_cache)
+            else:
+                # A captured graph without the segment kernel scores every reserved slot on every
+                # step. Step by step instead, which reads only the words that exist.
+                warnings.warn(f"no segment kernel: decoding without the CUDA graph, so that a step "
+                              f"does not score all {self._st.total} reserved slots", RuntimeWarning)
         # Activation sharing beyond attention: in-batch layer fusion between
         # all of a persona's rows in a step, and Crossing for its hands outside
         # the step (shared_mind/fusion.py). Installed BEFORE any graph capture

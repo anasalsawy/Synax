@@ -39,6 +39,11 @@ except Exception:  # noqa: BLE001 -- CPU/laptop: callers fall back to the dense 
 
 
 J_MAX = 8  # marked spans per region (a target holds at most this many signals)
+# How the kernel multiplies on tensor cores. Left to itself Triton rounds float32 to TF32 on NVIDIA
+# GPUs (about three decimal digits), which the check below refuses; these two keep float32 accuracy.
+# self_check keeps the first one that passes on this device.
+PRECISIONS = ("tf32x3", "ieee")
+_precision = PRECISIONS[0]
 
 if HAVE_TRITON:
     J_PAD = tl.constexpr(J_MAX)
@@ -54,7 +59,7 @@ if HAVE_TRITON:
         stride_mb, stride_mk, stride_mr,
         stride_ab, stride_ak, stride_ar, stride_ag,
         scale,
-        G: tl.constexpr, D: tl.constexpr, BLOCK_N: tl.constexpr, J: tl.constexpr,
+        G: tl.constexpr, D: tl.constexpr, BLOCK_N: tl.constexpr, J: tl.constexpr, PREC: tl.constexpr,
     ):
         b = tl.program_id(0)
         kh = tl.program_id(1)
@@ -93,7 +98,7 @@ if HAVE_TRITON:
             valid = offs_n < n
             kp = K + kh * stride_kh + (s0 + offs_n)[:, None] * stride_kl + offs_d[None, :]
             kblk = tl.load(kp, mask=valid[:, None], other=0.0).to(tl.float32)
-            s = tl.dot(q, tl.trans(kblk)) * scale                       # [G, BLOCK_N]
+            s = tl.dot(q, tl.trans(kblk), input_precision=PREC) * scale  # [G, BLOCK_N]
             if J > 0:
                 inside = (offs_n[:, None] >= lo[None, :]) & (offs_n[:, None] < hi[None, :])
                 s = s + tl.sum(tl.where(inside, beta[None, :], 0.0), 1)[None, :]
@@ -103,10 +108,10 @@ if HAVE_TRITON:
             alpha = tl.exp(m_i - m_new)
             vp = V + kh * stride_kh + (s0 + offs_n)[:, None] * stride_kl + offs_d[None, :]
             vblk = tl.load(vp, mask=valid[:, None], other=0.0).to(tl.float32)
-            acc = acc * alpha[:, None] + tl.dot(p, vblk)
+            acc = acc * alpha[:, None] + tl.dot(p, vblk, input_precision=PREC)
             l_i = l_i * alpha + tl.sum(p, 1)
             if J > 0:
-                spans = spans * alpha[:, None] + tl.dot(p, inside.to(tl.float32))
+                spans = spans * alpha[:, None] + tl.dot(p, inside.to(tl.float32), input_precision=PREC)
             m_i = m_new
         tl.store(m_ptr, m_i)
         tl.store(l_ptr, l_i)
@@ -118,7 +123,8 @@ if HAVE_TRITON:
 
 def seg_attend(qr: torch.Tensor, k: torch.Tensor, v: torch.Tensor, start: torch.Tensor,
                seglen: torch.Tensor, scale: float, *, block_n: int = 64, theirs: torch.Tensor | None = None,
-               limit: torch.Tensor | None = None, spans: tuple | None = None, masses: bool = False):
+               limit: torch.Tensor | None = None, spans: tuple | None = None, masses: bool = False,
+               precision: str | None = None):
     """See module docstring. Returns [B, H, D] in qr's dtype.
 
     theirs [B, R] bool and limit [B]: those regions together take at most that share.
@@ -148,7 +154,7 @@ def seg_attend(qr: torch.Tensor, k: torch.Tensor, v: torch.Tensor, start: torch.
         seglen.stride(0),
         m.stride(0), m.stride(1), m.stride(2),
         acc.stride(0), acc.stride(1), acc.stride(2), acc.stride(3),
-        scale, G=G, D=D, BLOCK_N=block_n, J=J,
+        scale, G=G, D=D, BLOCK_N=block_n, J=J, PREC=precision or _precision,
     )
     away = torch.full_like(m, float("-inf"))
     seen = torch.isfinite(m)
@@ -248,11 +254,21 @@ def self_check(device, scale: float = 0.35, *, tolerance: float = 1e-4) -> float
     lo[0, 2, 1], hi[0, 2, 1], beta[0, 2, 1] = 11, 40, 1.0
     lo[1, 1, 3], hi[1, 1, 3], beta[1, 1, 3] = 60, 64, 4.0
     kw = dict(theirs=theirs, limit=limit, spans=(lo, hi, beta), masses=True)
-    got = seg_attend(qr, k, v, start, seglen, scale, block_n=32, **kw)
     want = dense_reference(qr, k, v, start, seglen, scale, **kw)
-    plain = (seg_attend(qr, k, v, start, seglen, scale, block_n=32)
-             - dense_reference(qr, k, v, start, seglen, scale)).abs().max()
-    worst = max([float((a - b).abs().max()) for a, b in zip(got, want)] + [float(plain)])
-    if not worst < tolerance:
-        raise RuntimeError(f"segment attention differs from the dense computation by {worst}")
-    return worst
+    want_plain = dense_reference(qr, k, v, start, seglen, scale)
+    global _precision
+    tried = {}
+    for precision in PRECISIONS:
+        try:
+            got = seg_attend(qr, k, v, start, seglen, scale, block_n=32, precision=precision, **kw)
+            plain = (seg_attend(qr, k, v, start, seglen, scale, block_n=32, precision=precision)
+                     - want_plain).abs().max()
+        except Exception as exc:  # noqa: BLE001 -- this device cannot compile it: try the next
+            tried[precision] = repr(exc)[:200]
+            continue
+        worst = max([float((a - b).abs().max()) for a, b in zip(got, want)] + [float(plain)])
+        if worst < tolerance:
+            _precision = precision
+            return worst
+        tried[precision] = worst
+    raise RuntimeError(f"segment attention differs from the dense computation: {tried}")

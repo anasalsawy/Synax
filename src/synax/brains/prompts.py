@@ -77,6 +77,13 @@ _SYSTEM_PROMPTS: dict[str, str] = {
 }
 
 
+# Every lobe that generates (strategy lanes, execution, workers) is watched by the verifier as it writes.
+WATCHED_NOTE = (
+    "The verifier reads your words as you write them. If a line starting OBJECT: from it appears and it "
+    "concerns your work, stop and reconsider: if it is right, correct yourself in your next words before "
+    "going on; if it is mistaken, carry on."
+)
+
 _SHARED_CONTEXT_SYSTEM = (
     "The conversation below is shared context for one mind. Your own role and "
     "task are given right after it."
@@ -150,7 +157,7 @@ def role_prompt_shared_first(
     else:
         shared = (f"<|im_start|>system\n{shared_note}<|im_end|>\n"
                   f"<|im_start|>user\n{stamp}\n{conversation.rstrip()}<|im_end|>\n")
-    own = system
+    own = system + (("\n\n" + WATCHED_NOTE) if lobe in ("B", "T", "R") else "")
     if tools and lobe == "R":  # execution is the only lobe that can call tools
         own += _QWEN_TOOLS_HEADER + "".join("\n" + _json.dumps(t, ensure_ascii=False) for t in tools) + _QWEN_TOOLS_FOOTER
     stream_label = {

@@ -362,6 +362,20 @@ L_ALLOCATION_NOTE = (
     "holds the whole objective. The person never sees these blocks. Open them as soon as you know them and "
     "do not wait for them before answering."
 )
+# C is the only lobe that influences another while it writes: it reads L's words as they are written
+# and flags a fault at once, and L, which reads C as C writes, reconsiders before going on.
+C_WATCH_NOTE = (
+    "Every other lobe is writing right now (speech, strategy, execution, workers) and you can read their words "
+    "as they appear. Watch them as they are written. The moment a word, number, claim, step or call is "
+    "wrong, unsupported, off what the person asked, or contradicts the conversation, start a line with "
+    "OBJECT: that names whose work and what the fault is, and gives what is right, in a few words. They read "
+    "you as you write and will correct themselves. Say nothing while the work is sound."
+)
+L_WATCH_NOTE = (
+    "The verifier reads your words as you write them. If a line starting OBJECT: from it appears, stop "
+    "and reconsider what you were saying: if it is right, correct yourself in your next words (say what "
+    "was wrong and give the right answer) before going on; if it is mistaken, carry on."
+)
 _ONLY_L_OPENS_LANES = (
     "Only L opens B lanes. If an essential dimension has none, say so plainly: L reads you as you write."
 )

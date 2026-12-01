@@ -73,3 +73,27 @@ def point(session: Any, marks: Marks | None, words: str, targets, kind: str,
             if record is not None:
                 record(f"no signal to {target.rsplit('.', 1)[-1]}: {exc}")
     return issued
+
+
+FLAG_VECTOR = "reconsider"  # the saved vector C sends with a flag: "stop and check what you are writing"
+
+
+def nudge(session: Any, issuer: str, targets, record: Callable[[str], None] | None = None,
+          behaviour: str = FLAG_VECTOR) -> int:
+    """C's flag carried by activation as well as attention: one bounded nudge with the saved vector
+    for ``behaviour`` to each generating hand. Activation is not shared otherwise; this is the one
+    goal it serves. A refusal (no vector for this model, no route, hand gone) is recorded."""
+    from ..shared_mind.steering import Refused
+    if getattr(session, "steering", None) is None:
+        return 0
+    sent = 0
+    for target in targets:
+        if target == issuer:
+            continue
+        try:
+            session.steer(issuer, target, behaviour, strength="nudge", multiplier=1.0)
+            sent += 1
+        except Refused as exc:
+            if record is not None:
+                record(f"no nudge to {target.rsplit('.', 1)[-1]}: {exc}")
+    return sent

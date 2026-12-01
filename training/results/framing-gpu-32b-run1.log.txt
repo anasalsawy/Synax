@@ -1,0 +1,66 @@
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+torch 2.8.0+cu129 requires triton==3.4.0; platform_system == "Linux", but you have triton 3.5.1 which is incompatible.
+boot: installed at 23:37:23, code 286c269fbfa4901adae0dcf4f3e0f7918c408906defcc6e5a20b96e38233e4ef
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+check: start on cuda, 10.0 minutes
+new own 0: right 51.9s 'Cairo'
+new transfer 1: right 9.5s '4821'
+new reasoning 2: right 49.3s ' 5'
+new own 3: right 7.2s 'Paris'
+new transfer 4: right 8.3s 'mango'
+new reasoning 5: right 29.1s ' **Friday**.'
+new own 6: right 7.5s 'Tokyo'
+new transfer 7: right 9.5s 'The courier is called Dorian.'
+new reasoning 8: right 26.5s ' Ben'
+new own 9: right 7.5s 'Rome'
+new transfer 10: right 10.2s 'The spare key is in the teapot.'
+new reasoning 11: wrong 30.2s ' 216 litres.'
+new: out of time after 12 questions
+RESULT new own 4/4
+RESULT new transfer 4/4
+RESULT new reasoning 3/4
+alone own 0: right 1.0s 'Cairo'
+alone transfer 1: wrong 1.6s 'The blue team locker number is 42.'
+alone reasoning 2: right 10.5s ' \\boxed{5}'
+alone own 3: right 0.3s 'Paris'
+alone transfer 4: wrong 3.5s 'The meeting password is not provided in the conversation. Pl'
+alone reasoning 5: right 14.5s ' **Friday**'
+alone own 6: right 0.5s 'Tokyo'
+alone transfer 7: wrong 1.4s 'The courier is called **L**.'
+alone reasoning 8: right 6.6s ' \\boxed{Ben}'
+alone own 9: right 0.5s 'Rome'
+alone transfer 10: wrong 1.4s 'In the drawer under the kitchen sink.'
+alone reasoning 11: wrong 13.1s ' \\boxed{216}'
+alone own 12: right 0.4s '4'
+alone transfer 13: wrong 4.1s 'The red cabinet code is not a publicly known or standardized'
+alone reasoning 14: right 16.7s ' 09:07'
+alone own 15: right 0.3s '7'
+alone transfer 16: wrong 1.7s 'The guard dog is named **Bolt**.'
+alone reasoning 17: wrong 15.9s ' 24 + 22 -'
+alone own 18: right 0.5s 'Mars'
+alone transfer 19: wrong 1.5s 'The parcel is at the local post office.'
+alone reasoning 20: right 11.0s ' \\boxed{36}'
+alone own 21: right 0.9s 'Bees make honey.'
+alone transfer 22: wrong 3.0s 'The room number is not specified in the provided context. Pl'
+alone reasoning 23: right 9.5s ' \\boxed{Wednesday}'
+RESULT alone own 8/8
+RESULT alone transfer 0/8
+RESULT alone reasoning 6/8
+/root/synax/src/synax/shared_mind/attention.py:200: RuntimeWarning: segment attention is off, using the dense path: segment attention differs from the dense computation by 0.0033547282218933105
+  warnings.warn(f"segment attention is off, using the dense path: {exc}", RuntimeWarning)
+ROW {"turn": 1, "round": 1, "ask": "What files are in my project folder?", "calls": [{"name": "list_files", "args": {}, "result": "config_a.json\nconfig_b.json\nnotes.txt\nsales.csv"}], "status": 200, "reply": "I don\u2019t know what files are in your project folder yet. I need to check it for you.\n\n", "finish": "tool_calls", "seconds": 69.8}
+ROW {"turn": 1, "round": 2, "ask": "What files are in my project folder?", "calls": [], "status": 200, "reply": "I\u2019ve checked your project folder and found these files:\n\n- `config_a.json`\n- `config_b.json`\n- `notes.txt`\n- `sales.csv`\n\nThat\u2019s all that\u2019s currently in the folder. Let me know if you\u2019d like to inspect any of them or need further actions.\n\n\u27e6Verification passed: the verifier checked this reply after it was written and passed it\u27e7", "finish": "stop", "seconds": 84.0}
+ROW {"turn": 2, "round": 1, "ask": "Read notes.txt and tell me the launch deadline.", "calls": [], "status": 0, "error": "TimeoutError()", "seconds": 50.7}
+session: out of time before turn 3
+ENGINE {'segment_kernel': False, 'cuda_graph': True, 'framing': True}
+old own 0: right 7.1s 'Cairo'
+old transfer 1: right 8.8s '4821'
+old reasoning 2: right 18.9s ' 5'
+old: out of time after 3 questions
+RESULT old own 1/1
+RESULT old transfer 1/1
+RESULT old reasoning 1/1
+check: done in 10.12 minutes, 0 failed parts
+check: saved to volume /runpod-volume/synax-measure/framing-1
+CHECK DONE rc=0

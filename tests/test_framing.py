@@ -243,3 +243,16 @@ def test_the_fixed_shape_path_reads_the_same_pieces():
         finally:
             s.shutdown()
     assert torch.allclose(out[0], out[1], atol=1e-5)
+
+
+def test_without_the_kernel_no_step_scores_the_reserved_buffer():
+    """A graph step without the segment kernel reads every reserved slot, which took whole seconds
+    on the model. Without the kernel (as here, on a CPU) no graph is built."""
+    s = session(framing=False, use_cuda_graph=True, n_ctx=0, n_lanes=0)
+    try:
+        with pytest.warns(RuntimeWarning, match="without the CUDA graph"):
+            s.claim_hands(["L", "B"], TASK)
+        assert s._st.segattn is False and s._graph is None
+        assert s.step(["L", "B"], torch.tensor([[1], [2]])).shape[0] == 2
+    finally:
+        s.shutdown()

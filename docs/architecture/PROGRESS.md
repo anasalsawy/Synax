@@ -1,7 +1,7 @@
 # Implementation progress
 
-Last updated 2026-11-30. `anasalsawy/Synax` is public (owner's choice); the newest work is local and
-not pushed. Production is unchanged. The unified engine (below) has run on CPU only.
+Last updated 2026-12-01. `anasalsawy/Synax` is public (owner's choice); the newest work is local and
+not pushed. Production is unchanged. The unified engine had one short 32B GPU check (below).
 
 ## This repository
 
@@ -196,6 +196,89 @@ encoded under a lock already held) is fixed. `persona_check`: 21 wired, 1 code n
 hands: 167 ms with framing, 173 ms without (20 steps, CPU). `training/validate_unified.py` does not
 turn framing on yet.
 
+## One 32B check of finished, labelled thoughts, 2026-12-01 (GPU; approved, hard stop $1)
+
+`training/framing32.py` on the serverless endpoint, public commit `d105d42` with the local source laid
+over it; endpoint restored to its main template afterwards. 10.1 minutes of measuring, no failed
+part. Cost $0.68 (balance $1.01 to $0.33). Raw: `training/results/framing-gpu-32b-run1.json` and
+`.log.txt`. The speaking lobe, beside two
+peers writing about other work:
+
+| Same questions | Own knowledge | Fact only a peer holds | Reasoning |
+|---|---|---|---|
+| Nothing shared (8 of each) | 8/8 | 0/8 | 6/8 |
+| Nothing shared, the 4 of each also asked below | 4/4 | 0/4 | 3/4 |
+| Finished, labelled pieces | 4/4 | 4/4 | 3/4 |
+| Earlier live reading, limited (1 of each) | 1/1 | 1/1 | 1/1 |
+
+Time ran out at 4 of each for the new way; the last row is too small to compare anything.
+
+Problems found:
+
+- Fused segment kernel failed its self-check on the GPU (differs from dense by 0.0033) and the dense
+  path ran instead, everywhere.
+- The served 8-turn session completed **one** turn. Its two requests took 69.8 s and 84.0 s (list the
+  files); the second turn was cut off by the time budget. Ledger: two R lanes did the same task, a
+  duplicate call was refused, replies repeated text, the verifier objected before the result existed.
+  No unshared session ran beside it, so the cause is not isolated. CUDA graph on, framing on.
+- Latency is not shown to be unchanged: one reasoning question took 49 s with the new way and 19 s
+  with the old (single pair, order not controlled).
+
+Not measured: lanes dividing one task, workers' tool use with sharing, activation influence.
+
+## Middle-band activation with final layers solo, 2026-12-01 (CPU only)
+
+`training/midlayer.py`, Qwen3-0.6B (28 layers), attention on every layer as finished, labelled pieces;
+activation in layers 8-19 only, 4 own and 4 peer-fact questions, 8 influence pairs, one run. Only
+C -> L reaches the speaker. Raw: `training/results/midlayer-cpu-qwen3_0.6b.json` and
+`midlayer-shaped-cpu-qwen3_0.6b.json`.
+
+| Activation | Own | Peer fact | Speaker state moved | Influence shift (mean, positive) |
+|---|---|---|---|---|
+| none | 4/4 | 4/4 | 0 | 0.01, 4/8 |
+| engine mixing, all layers | 2/4 | 1/4 | not recorded | 0.28, 4/8 |
+| engine mixing, 8-19 | 4/4 | 4/4 | 0.008% (2 replies re-run) | 0.01, 4/8 |
+| reshaped sender, 8-19, 0.05 | 2/4 | 4/4 | 5% | 0.32, 5/8 |
+| reshaped sender, 8-19, 0.15 | 0/4 | 0/4 | 15% | 2.48, 5/8 |
+
+The band keeps answers because the mixing hardly reaches the speaker. Reshaping (sender's usual state
+and the receiver's direction removed, length fixed) damaged answers at 0.05 and destroyed them at
+0.15 with eight solo layers after the band; signs of the shift are mixed. Not tried: a trained
+translation of the sender's signal.
+
+## Served-path latency traced, 2026-12-01 (CPU; no GPU spend)
+
+1. The segment kernel's self-check failed on the GPU (0.0033). Cause, by reproduction: Triton rounds
+   float32 products to TF32 on NVIDIA by default; TF32 truncation on the check's data gives 0.0042,
+   and the interpreter (full precision) passes. The kernel now asks for `tf32x3`, then `ieee`.
+2. The fallback then replayed a CUDA graph on the dense path, which scores every reserved slot:
+   114,620 with served limits against about 300 in use. Tiny model, 4 hands, CPU: 205 ms a step
+   against 16 ms step-by-step; planning 24 ms with framing, 7 ms without (0.3-1.5 ms on the kernel
+   path, framing or not). Without the kernel no graph is built now.
+
+Not verified on a GPU: that the kernel now passes there, its speed with the new precision, and the
+served time per turn. Still adding time and unchanged: a required reply waits for the verifier, and
+lanes duplicated one task in the 2026-12-01 session.
+
+## Papers read, one-time graft reproduced, 2026-12-01 (CPU; no GPU spend)
+
+Findings and table: neural_communication.md, "What the papers establish". The published graft did
+not transfer a fact on the 0.6B model (0/16); with the sender told the question it did (5/8, wrong
+sender 0/8) and unrelated grafts broke the receiver's own answers. Engine unchanged. Open, owner's
+choice: train the receiver-aware reader (needs data and compute; never trained on 32B).
+
+## C watches every lobe and flags it live, 2026-12-02 (CPU)
+
+C's budget now equals the longest speech, so it watches for as long as L can speak. Its prompt tells
+it to read every other lobe's words as they are written and flag a fault with `OBJECT:` naming whose
+work. A flag now reaches every generating hand: directed attention (C may direct L, B, R, r, V), a
+line in each B lane's and each big R's inbox, and a sentence in every lobe's prompt to reconsider.
+The saved `reconsider` steering vector (CAA, Qwen3-0.6B, `/home/claude/steer_out/qwen3_0.6b.pt`) is
+sent as one bounded nudge with each flag (`neural.nudge`), the only use of activation sharing; it
+needs PERSONA_STEERING set and a vector file made on the served model. Tests: br_boundary,
+neural_routes, steering, authority, signals, verification, cognition pass. Not measured: whether a
+flag changes what a real model writes, and no 32B vector exists (extraction needs GPU approval).
+
 ## Mandate phases
 
 | Phase | Status | Detail |
@@ -215,8 +298,8 @@ turn framing on yet.
 
 ## Next
 
-0. Owner's approval to push this branch (not `main`) and to run `training/validate_unified.py` once on
-   the 32B.
+0. Owner's choice: find why the served turn is slow (kernel self-check, duplicate lanes, verifier
+   timing). The first two can start on CPU; a GPU rerun needs new approval and money.
 1. Decide from its numbers what ships; nothing is deployed before it.
 2. Size context and hand caps for Cursor requests.
 3. Import from MISSING.md in the owner's order, adapted to this design. The product needs the host

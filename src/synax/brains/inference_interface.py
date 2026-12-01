@@ -35,7 +35,7 @@ from .prompts import _now_stamp, role_prompt_shared_first
 from .results import WorkerResult
 from .big_r import VERIFIER, BigRound
 from .cognition import (
-    INJECTED, L_ALLOCATION_NOTE, Assignment, BlockStream, CallGate, LaneLedger, LaneState,
+    C_WATCH_NOTE, INJECTED, L_ALLOCATION_NOTE, L_WATCH_NOTE, Assignment, BlockStream, CallGate, LaneLedger, LaneState,
     LineNotices, SpeechFilter, _clip_middle, b_lane_note, b_note, call_ids, injected,
     l_execution_note, new_tool_results, parse_assignment, restrict_tools,
 )
@@ -738,18 +738,19 @@ class PersonaInferenceInterface:
             return f"\n\nThe verifier's last assessment of how you allocated: {said}" if said else ""
 
         prompts = {
-            "L": mind_prompt("L", "", l_execution_note(exec_tools) + "\n\n" + L_ALLOCATION_NOTE + assessed("L")),
+            "L": mind_prompt("L", "", l_execution_note(exec_tools) + "\n\n" + L_ALLOCATION_NOTE
+                             + "\n\n" + L_WATCH_NOTE + assessed("L")),
             "B": mind_prompt("B", b_fact, "\n\n" + b_note(exec_tools) + assessed("B")
                              + (f"\n\n{record}" if record else "")),
             "C": mind_prompt("C", "\n\n".join(x for x in (c_fact, record) if x),
-                             "\n\nIf something the others are doing needs action now, start a line with OBJECT:."
+                             "\n\n" + C_WATCH_NOTE
                              + (f"\n{VERIFY_NOTE}" if self.c_may_require else "")),
             "V": mind_prompt("V", v_fact),
         }
         # B keeps thinking for as long as L speaks: memories it finds mid-turn
         # are only useful to L while L is still generating.
         max_new = {"L": l_budget + self.l_allocation_budget, "B": max(bcv_budget, l_budget),
-                   "C": bcv_budget, "V": bcv_budget}
+                   "C": max(bcv_budget, l_budget), "V": bcv_budget}  # C watches for as long as L can speak
         roles: tuple[str, ...] = ("L", "B", "C", "V")
 
         loop = asyncio.get_event_loop()
@@ -1015,9 +1016,18 @@ class PersonaInferenceInterface:
                 for kind, words in c_notices.feed(piece):
                     if kind == "OBJECT":
                         self.ledger.record(persona_id, "objected", "C", detail=words, conversation=conversation_key)
-                        neural.point(self._session, own, words, [name_prefix + "B", name_prefix + "L"],
-                                     "contradiction", unsignalled)
+                        # a global function: whatever lobe is generating (speech, every B lane, execution,
+                        # workers) is pointed at the flag, and told in words where it has a way to hear
+                        heard_by = sorted({h for lobe in ("L", "B", "R") for h in self._session.live_of(persona_id, lobe)
+                                           if h.startswith(name_prefix) or lobe == "R"} | {name_prefix + "L", name_prefix + "B"})
+                        neural.point(self._session, own, words, heard_by, "contradiction", unsignalled)
+                        neural.nudge(self._session, name_prefix + "C", heard_by, unsignalled)
                         loop.call_soon_threadsafe(tell, "B", f"The verifier objects: {words}")
+                        for lane_owner in [o for o in inboxes if o != "B"]:
+                            loop.call_soon_threadsafe(tell, lane_owner, f"The verifier objects: {words}")
+                        for running in list(attached):
+                            if not running.closed:
+                                loop.call_soon_threadsafe(running.send, f"The verifier objects: {words}")
 
         forwarding: "asyncio.Task | None" = None
         b_local = inboxes["B"]

@@ -49,6 +49,10 @@ peers writing about other work, no limit on peer attention:
 Not shown: the 32B; the production prompts; several lanes dividing one problem and converging on it;
 workers' tool calls beside peers; which of the two changes (finished pieces, labels) does the work.
 
+32B, 2026-12-01 (PROGRESS.md): the same four questions of each kind gave own 4/4 with and without
+sharing, peer-only facts 4/4 against 0/4, reasoning 3/4 both ways. The served tool session was too
+slow to finish a second turn.
+
 ## Continuous sharing
 
 With finished pieces and untrained weights the limit below applies only to lobes named in
@@ -78,7 +82,7 @@ looked at it for a while.
 | 1 | Zero-wait sharing | A hand reads the latest offers of hands outside its step; no barrier. Long prompts are read in pieces between other hands' steps | Hands batched in one step move through the layers together, using each other's states of that same layer |
 | 2 | Compute once | One offer per sender per layer, read by every receiver; only the offers are published and kept on the GPU | |
 | 3 | Skip what does not matter | The gate scales what a receiver takes. Layers whose bridge cannot speak are not hooked; an eager step with no sender skips the integration | No skipping by content on the GPU: a captured graph has one path, and asking the GPU "is this redundant?" costs a synchronisation likely larger than the work saved (estimate, unmeasured) |
-| 4 | Fused GPU kernels, preallocated buffers | Gate, directed bias and coverage run inside the segment-attention kernel; checked against the dense path in Triton's CPU interpreter. Buffers made once per batch size | Not yet run on a GPU. The bridge and steering remain separate operations |
+| 4 | Fused GPU kernels, preallocated buffers | Gate, directed bias and coverage run inside the segment-attention kernel; checked against the dense path in Triton's CPU interpreter. Buffers made once per batch size | Failed its self-check on the GPU 2026-12-01 (TF32 rounding, since changed; not yet re-run there). The bridge and steering remain separate operations |
 | 5 | No redundant reasoning | Sharing, marks and C's authority are the means | No saving demonstrated. The validation counts words until the right answer, with and without sharing |
 | 6 | Concurrent verification | C's `VERIFY:` lines are taken while it writes; the reply waits only until C's first characters show whether it opens with one, and through a line C is in the middle of | A requirement written after the reply ended is recorded, not honoured. The check of a required reply still runs after its text exists, because it checks that exact text |
 | 7 | Non-blocking batching | One batched step for all ready hands; the scheduler waits only for hands that just stepped, at most 8 ms; prompts take turns | Speed unmeasured on a GPU |
@@ -88,10 +92,33 @@ looked at it for a while.
 Synax's own adaptation, not a reproduction of a published system. From Cache-to-Cache
 (arXiv 2510.03215; thu-nics/C2C, Apache-2.0): a learned projection of a sender's keys and values and
 a gate, beside the receiver's own attention. From Latent Cache Flow (arXiv 2605.22863; no released
-code, and the paper states a patent is pending) and XKV (arXiv 2608.20617; no code or licence
-found): a shared low-rank channel, receiver-conditioned queries and zero-initialised outputs. LCF's
+code, and the paper states a patent is pending) and XKV (arXiv 2608.20617; no authors' code found; a third-party implementation with trained
+translators is at huggingface.co/batuhanzorbey/kvloom-xkv-translators, not evaluated here): a shared low-rank channel, receiver-conditioned queries and zero-initialised outputs. LCF's
 summary slots and XKV's pooled joint memory are not built. Senders never enter the receiver's own
 softmax. With a reader loaded, the segmented attention kernel is off; the speed cost is unmeasured.
+
+## What the papers establish (read 2026-12-01)
+
+In the transfer papers opened (XKV 2608.20617, LCF 2605.22863, CacheBack 2609.32046, the causal
+audit 2608.04893, LatentMAS 2511.20639, Communicating Activations 2501.14082), the sender finishes
+and hands over once; none shown there has two models sharing while both write. Reported speedups are
+against passing text. LCF reports 48 ms to first token against 18 ms for the receiver alone with the
+full context. KVCOMM (2510.12872) speeds up prefilling overlapping text; Thought Communication
+(2510.20733) shares between rounds. The engine's mixing at every layer on every token follows none
+of them.
+
+CPU reproduction of the one-time graft (2501.14082; `training/graft.py`, Qwen3-0.6B, one model for
+both, 8 held items each; the paper used larger models):
+
+| Setup | Peer's fact used | Mismatched sender | Own questions, unrelated graft |
+|---|---|---|---|
+| Paper's: sender has the fact, codes | 0/8 | 0/8 | 11/12 alone, 8/12 grafted |
+| Paper's: sender has the fact, countries | 0/8 (0/8 at every tuned layer) | 0/8 | 11/12 alone, 2/12 grafted |
+| Not the paper's: sender also told the question | 5/8 | 0/8 | 11/12 alone, 0/12 grafted (that sender not told) |
+
+Told the fact in words: 8/8 codes, 7/8 countries. The 5/8 replaces the receiver's state with the
+sender's pending answer, so a wrong sender's answer is adopted too. Nothing from this is wired into
+the engine.
 
 ## Directed attention
 
@@ -168,13 +195,15 @@ check ran and said yes.
 
 ## Not done or not proven
 
-- No validation on Qwen3-32B of anything in this file. `training/validate_unified.py` is the one
+- On Qwen3-32B only the short check of finished pieces (above) has run; nothing else in this file is
+  validated there. `training/validate_unified.py` is the one
   session: it prepares the model's weights, detectors and vectors, then measures transfer,
   correction, delegation, preserved answers, reuse, steering, verification and speed with controls
   beside them (needs GPU approval). It has run end to end only on a tiny random model.
 - No gate or bridge trained on the 32B. The run-1 adapters were not trained with the gate, and the
   two have never run together.
-- The CUDA graph path with the gate, bridge, kernel, signals, adapters or steering is unverified.
+- The CUDA graph path ran one served turn on the 32B with the fused kernel off; with the kernel,
+  bridge, adapters or steering it is unverified.
 - Persona-wide live attention broke 32B answers in the layer-32 experiment (PROGRESS.md). The gate
   is the engine's remedy; it has been shown only on the 0.6B model.
 - The reader's training run (the alternative to the gate and bridge), causal controls on it (true, mismatched, zero, random senders, after
