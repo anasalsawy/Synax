@@ -96,7 +96,6 @@ class HogwildSession:
         self._orig_forwards: dict[int, Any] = {}
         self._name_to_hand: dict[str, int] = {}
         self._free_hands: list[int] = list(range(max_hands))
-        self._fusion = None  # shared_mind.fusion.LiveFusion, set in _ensure_started
         # Shared-prefix regions (see SharedAttention.ctx_of): one per live
         # group whose hands share a prompt prefix, reference-counted by hand.
         self.n_ctx = n_ctx
@@ -133,14 +132,6 @@ class HogwildSession:
             like = next(self.hf.shared.parameters())
             self._st.enable_static(like.device, like.dtype)
             self._graph = GraphDecoder(self.hf.shared, self._st, max_cached_graphs=self.graph_cache)
-        # Activation sharing beyond attention: in-batch layer fusion between
-        # all of a persona's rows in a step, and Crossing for its hands outside
-        # the step (shared_mind/fusion.py). Installed BEFORE any graph capture
-        # so captured graphs include it.
-        import os as _os
-        if self._fusion is None and _os.environ.get("PERSONA_FUSION", "1") != "0":
-            from ..shared_mind.fusion import LiveFusion
-            self._fusion = LiveFusion(self, self.hf.shared)
         return self._st
 
     def shutdown(self) -> None:
@@ -323,8 +314,6 @@ class HogwildSession:
                 elif st.length[f"hand{h}"] > 0:
                     st.finish_step(h)
                 st.prompt_len.pop(h, None)
-                if self._fusion is not None:
-                    self._fusion.forget(persona_id, name)
                 st.tasks[h] = None
                 st.lobes[h] = None
                 self._release_ctx_ref(st, h)
@@ -472,8 +461,6 @@ class HogwildSession:
         with self._lock:
             st = self._st
             hands = [self._name_to_hand[n] for n in names]
-            if self._fusion is not None:
-                self._fusion.prepare(hands, names)
             try:
                 if self._graph is not None and len(hands) <= self.graph_max_batch:
                     tokens = cur_ids.reshape(-1).tolist()
@@ -483,9 +470,7 @@ class HogwildSession:
                     out = self.hf.shared(input_ids=cur_ids, use_cache=False)
                 return out.logits[:, -1, :]
             finally:
-                if self._fusion is not None:
-                    self._fusion.publish(hands, names)
-                    self._fusion.cur = None
+                pass
 
     def live_hands(self) -> tuple[str, ...]:
         return tuple(self._name_to_hand.keys())

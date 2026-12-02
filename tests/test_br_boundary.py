@@ -66,7 +66,6 @@ def run(model, monkeypatch, channel, *, b_seed=1, r_seed=100, when="live", steps
     is everything B says, ``r_seed`` everything execution says. ``when``:
     "live", "injected" (text put into one side mid-turn) or "finished" (one
     side stops, and the other starts afterwards). Returns {hand: scores}."""
-    monkeypatch.setenv("PERSONA_FUSION", "1" if channel == "activation" else "0")
     if channel == "activation":
         close_attention(monkeypatch)
     s = session(model)
@@ -94,8 +93,8 @@ def run(model, monkeypatch, channel, *, b_seed=1, r_seed=100, when="live", steps
 @pytest.mark.parametrize("when", ["live", "injected"])
 @pytest.mark.parametrize("changed,watched", [("b_seed", R_SIDE), ("r_seed", B_SIDE)],
                          ids=["B to R", "R to B"])
-def test_attention_is_shared_both_ways_and_activation_is_not(model, monkeypatch, changed, watched, when):
-    for channel, influenced in (("attention", True), ("activation", False)):
+def test_attention_is_shared_both_ways(model, monkeypatch, changed, watched, when):
+    for channel, influenced in (("attention", True),):
         with monkeypatch.context() as m:
             a = run(model, m, channel, when=when)
             b = run(model, m, channel, when=when, **{changed: 500})
@@ -107,9 +106,8 @@ def test_attention_is_shared_both_ways_and_activation_is_not(model, monkeypatch,
 
 
 @pytest.mark.parametrize("first,second", [("m.B", "l.big"), ("l.big", "m.B"), ("m.dim1", "l.r1"), ("l.r1", "m.dim1")])
-@pytest.mark.parametrize("channel,influenced", [("attention", True), ("activation", False)])
+@pytest.mark.parametrize("channel,influenced", [("attention", True)])
 def test_finished_reasoning(model, monkeypatch, first, second, channel, influenced):
-    monkeypatch.setenv("PERSONA_FUSION", "1" if channel == "activation" else "0")
     if channel == "activation":
         close_attention(monkeypatch)
     tasks = {**B_SIDE, **R_SIDE}
@@ -131,9 +129,8 @@ def test_finished_reasoning(model, monkeypatch, first, second, channel, influenc
     assert (not torch.equal(go(10), go(20))) == influenced
 
 
-@pytest.mark.parametrize("channel", ["attention", "activation"])
+@pytest.mark.parametrize("channel", ["attention"])
 def test_personas_stay_isolated(model, monkeypatch, channel):
-    monkeypatch.setenv("PERSONA_FUSION", "1" if channel == "activation" else "0")
 
     def go(seed):
         s = session(model)
