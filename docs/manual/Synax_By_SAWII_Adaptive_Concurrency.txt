@@ -1,0 +1,1932 @@
+SAWII / ARCHITECTURE SERIES
+
+
+
+
+SYNAX
+Synaptic Intelligence Architecture
+A distributed artificial mind
+By SAWII
+
+Volume I · Master architecture reference
+Design edition · 28 November 2026
+ Contents
+ 01 Foundations | One mind, many pathways
+
+ 02 Anatomy | L: the conversational lobe
+
+ 03 Anatomy | B: strategic cognition
+
+ 04 Anatomy | R: operational cognition
+
+ 05 Anatomy | C, V and the Embedder
+
+ 06 Shared cognition | Crossing
+
+ 07 Distributed thinking | Context ownership and expansion
+
+ 08 Concurrent execution | Coordination and effects
+
+ 09 B and R | Complementary authority
+
+ 10 Memory and identity | Durable shared state
+
+ 11 Verification | Evidence, objections and correction
+
+ 12 Learning | Intrinsic architectural reinforcement
+
+ 13 Conversation and compatibility | The external contract
+
+ 14 Physical architecture | Inference, scheduling and hosting
+
+ 15 Application ecosystem | Four native surfaces
+
+ 16 Engineering validation | Test the architecture, not the appearance
+
+ 17 Constitution | Binding principles and decision hierarchy
+
+ 18 Glossary and reference map
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                           2
+ 01 / Foundations | One mind,
+ many pathways
+
+                          Applications / standard clients
+
+
+
+
+                  API boundary: authentication and translation
+
+
+
+
+                     L / B / R / C / V — shared cognitive fabric
+
+
+
+
+                 Durable memory and operational environments
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ Synaptic is an architecture for a distributed artificial mind. Its defining
+ proposition is that a single user-facing intelligence can maintain multiple
+ concurrent cognitive and operational pathways without turning those
+ pathways into separate assistants. The unit of identity is the persona, not a
+ request, worker, model copy, device or conversation window. A person
+ interacting through different applications should encounter the same
+ authorized identity and durable knowledge, while independent
+ assignments can continue simultaneously.
+
+ The motivating limitation is not simply a shortage of tokens. A model may
+ have a large nominal context window yet fail to give sufficient attention to
+ a crucial requirement buried among unrelated information. A long
+ software project illustrates this: deployment constraints, authentication,
+ interface contracts and previous design decisions may all be present, but
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                           3
+CHAPTER 01 / ILLUSTRATED REFERENCE
+
+One identity, many pathways
+
+
+
+
+                                         Clients
+
+
+
+
+                                    API boundary
+
+
+
+
+                                       L: one voice
+
+
+
+
+                         B: strategy                  V: perception
+
+
+
+
+                                        R: action
+
+
+
+
+              C: verification      Shared memory
+
+
+
+
+The API translates requests; it does not orchestrate the mind. The internal
+links represent live collaboration, not a mandatory serial pipeline.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                         Plate 01
+ one can disappear from the effective reasoning process. Synaptic
+ distributes the responsibility for maintaining these dimensions. It does not
+ prescribe a replacement for the pretrained model's natural reasoning
+ algorithm.
+
+ Architectural invariants
+ One conversational voice belongs to L. B maintains strategic
+ understanding and distributes intellectual load. R owns operational
+ reasoning and action. C verifies and challenges. V supplies visual
+ understanding. The Embedder indexes information for retrieval. These are
+ complementary responsibilities, not independent personalities. Their
+ cognitive fabric, Crossing, permits mutual influence during inference
+ rather than merely collecting finished reports.
+
+ The external API is a boundary, not the internal brain. A standard client
+ must not be required to implement Synaptic's cognitive architecture.
+ Conversely, compatibility with a restrictive client must not redefine the
+ internal architecture. A client may limit which actions it can execute
+ concurrently; it cannot thereby require B to reason in isolation or
+ eliminate native task concurrency.
+
+ What is established and what is experimental
+ This volume is a design reference derived from architectural discussions
+ through 28 November 2026. Mandatory principles are distinguished from
+ Global attention and selective activation sharing,
+ recursive thinking expansion, and
+
+ reinforcement-driven behavior are target capabilities; this book does not
+ certify their production implementation. Historical test reports are not
+ substitutes for fresh reproducible evidence. Where a mechanism is
+ proposed, builders may replace it with a better mechanism that preserves
+ the governing principle.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  4
+ Comparison with orchestration
+ A conventional multi-agent pipeline may send a prompt to a researcher,
+ wait for a report, then send that report to a planner. Synaptic instead seeks
+ overlapping inference with live influence. Textual dialogue and durable
+ records remain useful, but neither alone establishes activation sharing.
+ The distinction is testable: perturbing an authorized sender during a
+ receiver's generation should change the receiver's computation before its
+ output is complete, without requiring a completed sender response.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                   5
+ 02 / Anatomy | L: the
+ conversational lobe
+ L is the sole conversational speaker. It receives the user's turn, maintains
+ conversational continuity, integrates relevant contributions and produces
+ the externally visible response. It may ask for information, acknowledge
+ progress, explain an obstacle or correct a prior answer. B, R, C and V may
+ contribute to L but do not independently speak as competing assistants.
+
+ L must remain available while work proceeds. If R is executing a lengthy
+ task, the user can ask a new question, redirect work or request a status
+ update. L can finish a response before other lobes finish. This is not
+ permission to claim completion prematurely: a response must distinguish
+ a completed operation from one that is merely planned, started or pending
+ verification.
+
+ Lifecycle and timing
+ A turn begins with authenticated input and a snapshot of relevant shared
+ state. Main lobes are activated together where the runtime supports the
+ target simultaneous inference behavior. L can consume live contributions
+ without a mandatory barrier waiting for every other lobe. Its response is
+ streamed as it becomes available. The task lifecycle remains independent
+ of the response lifecycle. Late evidence may be stored and surfaced
+ through a subsequent authorized response or a native progress channel.
+
+ The performance target is solo-equivalent or better conversational latency
+ under comparable conditions. Measure time to first token, inter-token
+ latency, completion time and tail latency with and without concurrent
+ lanes. Do not claim success from a single fast response or from measuring
+ only the gateway. Separate cold-start latency, prefill, decode, scheduling
+ and network overhead.
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  6
+CHAPTER 02 / ILLUSTRATED REFERENCE
+
+Conversation remains available
+
+
+
+
+                                 User / voice
+
+
+
+
+                               L: sole speaker
+
+
+
+
+       B: context    R: ongoing task       C: objection   Response stream
+
+
+
+
+                    Durable task state
+
+
+
+
+L can complete a response while native R work continues. A later objection or
+result reaches the user through a supported channel.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                              Plate 02
+ Voice and interruption
+ Voice is a single speaking lane. Speech recognition supplies input, L
+ produces conversational content, and synthesis renders the output.
+ Barge-in must stop or replace the current speech stream without
+ automatically cancelling unrelated operational tasks. An explicit
+ instruction to stop a task has different semantics from an interruption of
+ audio. Audio adapters must support the formats actually advertised by the
+ runtime; a text-compatible endpoint does not imply speech-to-text
+ support.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                7
+ 03 / Anatomy | B: strategic
+ cognition
+ B owns intellectual direction, global context, interpretation of intent and
+ the completeness of strategic reasoning. Its purpose is not to supervise
+ every tool call. B should maintain the overall problem while expanding
+ into specialized thinking lanes whenever substantive dimensions would
+ otherwise compete for attention. It draws on memory, communicates with
+ R, and influences L during reasoning.
+
+ Mandatory rule B-01
+ When a problem contains multiple substantive dimensions, distribute
+ those dimensions across concurrent thinking lanes before settling the
+ overall conclusion. Each lane maintains primary responsibility for its
+ dimension and participates in the shared cognitive process. Do not keep
+ multiple substantive dimensions in one pathway merely because the
+ model believes it can handle them. The same rule applies recursively to
+ eligible offspring.
+
+ A substantive dimension is one whose omission or inadequate
+ consideration could materially change the answer, violate a requirement or
+ obscure an important relationship. It need not have a large token count. A
+ short instruction such as never remove authentication can be more
+ important than thousands of lines of code. B must discover dimensions
+ from the actual task rather than use a fixed list of categories.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 8
+CHAPTER 03 / ILLUSTRATED REFERENCE
+
+Strategic cognitive expansion
+
+
+
+                                     B: global objective
+
+
+
+
+                    School context
+
+
+
+
+                           Work context
+
+
+
+
+                                 Home context
+
+
+
+
+                                      Debts context
+
+
+
+
+                                             Available funds
+
+
+
+
+                       Integrated judgment
+
+
+
+
+Each lane preserves its own responsibility while comparing priorities with
+others. The final judgment integrates the dimensions without forcing a fixed
+reasoning order.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                         Plate 03
+ Worked example: daily finances
+ A question about whether available money is sufficient may involve
+ school, work, household expenses, debts, relationships and available
+ resources. Each dimension receives a responsible pathway when material.
+ The school lane may learn that work travel can be deferred; the household
+ lane may discover an urgent expense; the debt lane may identify a
+ deadline. Their conclusions evolve together through mutual influence. B
+ integrates the resulting priorities and compares the total against available
+ money without double-counting transfers or treating uncertain costs as
+ known facts.
+
+ No artificial sequence of reasoning passes is required. A genuine
+ dependency may require a later calculation, but the architecture does not
+ impose a rigid dependency graph on every internal thought. The point is
+ coverage, not mandatory synchronization.
+
+ Verification
+ C checks whether important dimensions were discovered, assigned,
+ retained and integrated. A lane count is not evidence of coverage. A single
+ lane is acceptable for a genuinely simple question. A complex question
+ answered fluently while silently dropping a material constraint is a failure
+ even if the final prose sounds convincing.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  9
+ 04 / Anatomy | R: operational
+ cognition
+
+                             Big R: operational session
+
+
+
+
+                        Operational thinking lanes: T1 ... Tn
+
+
+
+
+                            Small r: r1, then expand as useful
+
+
+
+
+                     Authorized tools and observable effects
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ R owns the practical problem of turning an objective into completed work.
+ It reasons independently about implementation, tool selection, operational
+ dependencies, risks and alternatives. It is not a passive executor of B's
+ detailed commands. B provides strategic direction and constraints; R can
+ challenge that direction when execution evidence reveals a problem.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                       10
+CHAPTER 04 / ILLUSTRATED REFERENCE
+
+Operational sessions and workers
+
+
+
+
+                                 R: operational ownership
+
+
+
+
+                         Big R1: task A         Big R2: task B
+
+
+
+
+          Thinking lanes A                   Thinking lanes B
+
+
+
+
+                             r1 + dynamic         r1 + dynamic
+
+
+
+
+                                    Tools and effects
+
+
+
+
+Big R denotes an operational session; small r denotes cooperating execution
+workers. Thinking lanes are a separate dimension of expansion.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                       Plate 04
+ Mandatory rule R-01
+ Whenever multiple useful operations can make progress concurrently,
+ distribute and start them without unnecessary waiting. Sequential
+ execution is justified only by actual dependencies, conflicting effects,
+ resource limitations, permissions or correctness requirements. The rule
+ applies recursively to big R, small r and eligible operational thinking
+ lanes. The objective is reduced completion time with preserved
+ correctness, not a higher worker count.
+
+ A worker installing a dependency need not prevent another worker from
+ reading tests or preparing configuration. Applying that configuration may
+ still depend on the installation. R should exploit preparatory work without
+ pretending that a dependent operation is ready. It must not create
+ redundant writes simply to appear busy.
+
+ Three independent dimensions of expansion
+ Big R represents an operational session with its own lifecycle. Each
+ assignment starts with one small r execution worker. Big R immediately
+ spawns additional workers whenever useful independent work can finish
+ faster. No fixed worker count or artificial waiting is permitted. C evaluates
+ missed and excessive splitting; the resulting score trains the responsible
+ big R. Operational thinking lanes remain distinct from execution workers:
+ they maintain reasoning responsibilities such as dependency analysis,
+ debugging hypotheses or test strategy.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 11
+ Lifecycle
+ An assignment has an objective, constraints, owner, state, effect ledger
+ and result evidence. Independent assignments start independent R sessions
+ rather than waiting behind an unrelated task. If physical capacity is
+ unavailable, the runtime must disclose the limitation rather than silently
+ claim simultaneous execution. Workers coordinate effects, report progress
+ and return evidence. Completion requires the requested outcome, not
+ merely a successful tool invocation.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                            12
+ 05 / Anatomy | C, V and the
+ Embedder
+ C is a verifier, not a second conversational speaker. It observes reasoning
+ and action, raises objections, checks coverage and detects avoidable
+ serialization. It may contribute while a response is developing and may
+ discover a problem after L has finished. C must distinguish verified
+ evidence from suspicion; an objection should identify the affected
+ requirement, supporting evidence and a proposed corrective direction.
+
+ C participates in the global cognitive fabric under the latest design. This
+ makes it vulnerable to correlated errors: a verifier that shares the same
+ representations may inherit the same mistaken assumption. Preserve
+ global sharing while evaluating C against independent runtime evidence,
+ held-out tests and externally established ground truth. Do not silently
+ restore an earlier isolated-C architecture.
+
+ V: visual perception
+ V interprets images, screenshots and visual environment state. It supplies
+ relevant visual understanding to the shared mind, including uncertainty
+ about ambiguous controls or incomplete observations. An image should
+ not be reduced to an unverified caption when the task depends on precise
+ visual detail. For computer use, distinguish a predicted screen state from
+ an observed one; verify the effect of an action with a fresh observation
+ when necessary.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 13
+CHAPTER 05 / ILLUSTRATED REFERENCE
+
+Verification, perception and retrieval
+
+
+
+
+       Environment / images
+
+
+
+
+        V: visual perception                 Embedder
+
+
+
+
+          Shared cognition       Runtime evidence    Durable memory
+
+
+
+
+             C: verifier
+
+
+
+
+V contributes perception, C contributes evidence-based objections, and the
+Embedder supports retrieval. None is a second conversational speaker.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                        Plate 05
+ Embedder and retrieval
+ The Embedder indexes durable records and supports retrieval by semantic
+ relevance. It is not a substitute for B's contextual judgment. Retrieved
+ material needs provenance, scope, version and freshness. A retrieved
+ project decision can be superseded by a newer authorized decision.
+ Retrieval must not cross persona boundaries. Indexing may run
+ asynchronously, but important current-turn facts must remain accessible
+ before indexing finishes.
+
+ Evaluation of support lobes
+ C is rewarded for accurate objections and penalized for missed violations
+ or false alarms. V is evaluated on grounded perception, uncertainty
+ calibration and useful contribution to successful actions. The Embedder is
+ evaluated on retrieval recall, relevance, freshness and isolation. These
+ proposed metrics are not yet calibrated production reward functions.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                14
+ 06 / Shared cognition |
+ Crossing
+ Crossing is the live cognitive fabric linking participating lobes and
+ The governing direction is global attention and selective
+ activation sharing within authorized persona and
+ responsibility boundaries.
+                                                                    aging
+ completed answers. It is to let representations and relevant discoveries
+ influence other ongoing computations while each lane preserves its
+ specialized responsibility.
+
+ Distinct channels
+ Attention sharing provides access to representations associated with other
+ lanes. Activation sharing changes or augments intermediate computation.
+ Internal dialogue communicates explicit claims, questions, plans and
+ objections. Shared durable memory provides persistent context. These
+ channels are complementary: a message bus is not proof of activation
+ exchange, and activation exchange is not a replacement for auditable task
+ state.
+
+ A proposed implementation uses layer hooks to inject sender
+ representations into receiver hidden states before logits are computed. An
+ illustrative operation is h_new = h + g * F(sender, receiver), followed by
+ optional normalization. This is not a mandated formula. Sender and
+ receiver layer dimensions, token alignment, position encoding, cache
+ semantics and model architecture must be compatible or explicitly
+ bridged. A hybrid attention model cannot be assumed to expose the same
+ attention structure at every layer.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                15
+CHAPTER 06 / ILLUSTRATED REFERENCE
+
+Crossing: live mutual influence
+
+
+
+
+         L           B          R          C           V        Specialized local contexts
+
+
+
+
+The fabric supports global attention and directional activation routes;
+it is not a sequential controller.
+
+testing for destructive interference.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                           Plate 06
+ Influence versus interference
+ Constructive influence includes disagreement, comparison, discovery and
+ priority adjustment. Destructive interference includes representation
+ collapse, irrelevant noise, accidental cross-persona leakage, loss of
+ specialization and unnecessary duplicated reasoning. A low cosine
+ similarity does not prove harm; a high similarity does not prove
+ coherence. Do not suppress useful influence simply because it originates
+ outside a lane's primary assignment.
+
+ Candidate mechanisms include norm matching, relevance-sensitive
+ routing, learned projections and residual mixing. Their use is contingent
+ on evidence that they preserve or improve reasoning. The design does not
+ prescribe arbitrary universal caps or zero gates. A configured route that is
+ always zero is not a functioning crossing path.
+
+ Causal verification
+ Run the same receiver with controlled seeds and inputs under sharing
+ enabled and disabled. Perturb the sender while holding unrelated
+ conditions fixed. Observe intermediate receiver changes and downstream
+ behavior before sender completion. Then test semantic benefit, not just
+ numerical divergence. Include unrelated sender perturbations, conflicting
+ facts, long contexts, multiple simultaneous senders and cross-persona
+ isolation. A trivial prompt that degenerates into repeated thinking markers
+ is a regression, not proof of collaboration.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  16
+ 07 / Distributed thinking |
+ Context ownership and
+ expansion
+
+                       Global objective and shared context
+
+
+
+
+                  Specialized responsibilities and local contexts
+
+
+
+
+                      Live mutual influence across all lanes
+
+
+
+
+                Integrated conclusion; unresolved work retained
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ Distributed thinking separates the context each lane must maintain from
+ the information it may access. A lane has a local responsibility, local
+ working context, shared objective and access to the live cognitive fabric.
+ It is not prohibited from reasoning about neighboring dimensions. Its
+ specialization defines what it must not neglect, rather than what it is
+ allowed to consider.
+
+ Five 32K-token lanes can hold up to 160K token slots in aggregate, before
+ accounting for duplicated shared context and overhead. This does not
+ make any one lane a native 160K-token model. The effective benefit
+ depends on retrieval, representation exchange, integration and the cost of
+ maintaining the lanes. Measure actual coverage and answer quality rather
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                       17
+ 06 / Crossing | Binding connectivity
+ specification
+ Governing rule
+ Attention provides information access; activation injection provides direct
+ cognitive influence. Configure and enforce these mechanisms independently.
+ This specification supersedes any earlier general statement of unrestricted
+ activation sharing.
+
+ L — Executive intelligence
+ L sends activations only to B. L receives activations only from C. L must not
+ inject into big R, small r, C or V. Attention remains globally available.
+
+ B — Strategic intelligence
+ Each B sends activations only to other active B pathways. Each B receives from
+ L, C and fellow B pathways. L determines the number of B pathways. B
+ participates in global attention subject to the B–R exception.
+
+ Big R — Operational intelligence
+ Each big R sends activations to other big R pathways and its own small r
+ workers. It receives from C and other big R pathways. Neither L nor B
+ directly steers big R. Each B determines how many big R pathways its
+ assignment requires. Each big R starts with one small r and independently
+ spawns additional workers when beneficial. C verifies and scores that
+ decision.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                   06 / 1
+ 06 / Crossing | Workers and verification
+ Small r — Execution workers
+ Workers exchange activations bidirectionally only within their own operational
+ lane. Each receives from its parent R, C and fellow workers in that lane. Workers
+ do not inject into their parent R, other lanes or other lobes. Neither L nor B
+ injects into small r. Attention remains global subject to the B–R exception.
+
+ C — Verification intelligence
+ C injects into L, all B pathways, all big R pathways, all small r workers and V. C
+ receives no direct activation injection. C observes the reasoning and outcomes
+ of all lobes through attention and can correct before, during and after activity.
+ Protection from injection is not information isolation.
+
+ V — Perceptual intelligence
+ V sends no activation injections. V receives direct activation influence
+ exclusively from C. V exchanges perceptual information and contextual
+ objectives through global attention.
+
+ E — Embedder
+ E supplies indexed knowledge, associations and semantic representations
+ through information-sharing infrastructure. Proposed, not yet confirmed: E
+ neither sends nor receives direct activation injection. Preserve native embedding
+ operations.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                   06 / 2
+ 06 / Crossing | Attention and
+ enforcement
+ Global attention
+ Attention sharing is globally bidirectional, subject to the established B–R
+ communication restriction. Preserve dedicated strategic–operational dialogue
+ between B and R rather than replacing it with unrestricted direct neural
+ information exchange. The precise technical enforcement of that exception
+ remains to be specified. A prohibited injection route does not prohibit otherwise
+ authorized attention.
+
+ Dynamic connectivity
+ New B and big R pathways inherit authorized peer connectivity. New small r
+ workers inherit parent and same-lane connectivity. C retains corrective access
+ to every new cognitive pathway. Do not impose fixed worker counts or serialize
+ concurrent reasoning.
+
+ Validation
+ Disable unauthorized activation routes by default. Demonstrate causal influence
+ on authorized routes and absence of direct injection on prohibited routes.
+ Independently test attention availability, dynamic inheritance, persona isolation,
+ semantic benefit and preservation of natural reasoning. Test C protection, L/B
+ restrictions on operational intelligence, and small r cross-lane isolation.
+
+ Interpretation
+ Attention itself can influence reasoning; blocking direct injection does not
+ guarantee independent judgment. This is a binding design specification for
+ confirmed cognitive-lobe routes, not evidence of production implementation.
+
+ Constitution
+ One mind. Global information sharing. Selective cognitive influence.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  06 / 3
+CHAPTER 07 / ILLUSTRATED REFERENCE
+
+Recursive context ownership
+
+
+
+
+                                                  Global objective
+
+
+
+
+                              B1: architecture                  B3: requirements
+
+
+
+
+      B1a: interfaces   B1b: data model            B2: deployment
+
+
+
+
+                                  Shared cognitive fabric
+
+
+
+
+Spawning assigns persistent responsibility, not exclusive permission to think.
+A failed lane leaves its responsibility unresolved until recovered or
+reassigned.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                     Plate 07
+ than advertise the sum of context windows as a new context limit.
+
+ Recursive spawning contract (proposed)
+ A spawn request identifies the parent, persona, role, responsibility,
+ objective, relevant context references, permissions and reason for
+ expansion. The runtime allocates a child identity and registers its
+ lifecycle. The child inherits the applicable architectural rule and may
+ discover further dimensions. It must preserve the parent objective and
+ may not silently broaden authority. A parent can transfer or merge
+ responsibility only after recording what remains unresolved.
+
+ A registry makes omissions and duplication inspectable. It should record
+ active responsibilities, ownership, context versions, creation and
+ completion times, and evidence of integration. It must not require
+ disclosure of raw private reasoning to external clients. Observable
+ decisions, state transitions and evidence are sufficient for many checks.
+
+ Example: large project review
+ B assigns architecture, user invariants, authentication, deployment and test
+ coverage to separate lanes. The authentication lane discovers that a
+ proposed gateway change would invalidate session identity. The
+ deployment lane learns that the inference service is disposable and
+ therefore cannot own durable memory. The architecture lane revises its
+ proposal in response. B integrates these constraints into a coherent plan; R
+ can independently investigate implementation while strategic reasoning
+ continues.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               18
+ Failure and recovery
+ If a lane fails, its responsibility remains unresolved until reassigned or
+ explicitly waived. If capacity is limited, the system records the limitation
+ and prioritizes essential responsibilities; it must not claim that all lanes ran
+ simultaneously. If two lanes converge on identical work, consolidate
+ redundant effort without discarding useful independent verification. C
+ should challenge missing dimensions, not demand a fixed number of
+ children.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  19
+ 08 / Concurrent execution |
+ Coordination and effects
+ Operational concurrency requires more than launching workers. The
+ coordinator must distinguish independent operations, read-only
+ preparation, conflicting writes and genuine dependencies. A proposed
+ operation record includes operation ID, task ID, target resource, effect
+ identity, prerequisites, permissions, status and result evidence. The effect
+ identity describes the intended side effect, not merely the wording of a
+ tool call.
+
+ Scheduling
+ Independent ready operations should begin immediately within available
+ capacity. Operations that conflict on the same resource must be ordered or
+ isolated through appropriate transactions, branches or locks. Preparation
+ can proceed while a dependency is pending. A shell command running in
+ one lane must not block unrelated browser or application work simply
+ because the command is long-lived.
+
+ Each assignment starts with one small r worker. Big R dynamically adds
+ workers when independent, authorized operations can benefit from
+ overlap, including preparation or verification. It must reassess as new
+ work becomes ready. Independent assignments start independent big R
+ sessions; each determines its own worker count. No unrelated task should
+ be forced into a global FIFO queue. C scores avoidable under-splitting and
+ wasteful over-splitting against feasible completion time and correctness.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  20
+CHAPTER 08 / ILLUSTRATED REFERENCE
+
+Parallel work and effect safety
+
+
+
+
+                                 Task assignment
+
+
+
+
+          Independent A          Independent B
+
+
+
+
+                           Effect ledger           Prepare C
+
+
+
+
+                           Commit A / B
+
+
+
+
+                                        Apply C after dependency
+
+
+
+
+                                     Verified result
+
+
+
+
+Independent work starts immediately. The effect ledger prevents duplicate or
+conflicting side effects; only genuine dependencies justify waiting.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                        Plate 08
+ Deduplication and retries
+ Before a side effect, reserve an effect identity or use a provider-supported
+ idempotency key. If a worker times out after submitting a write, reconcile
+ the external state before retrying. Exactly-once behavior cannot be
+ assumed across arbitrary external services. Record unknown outcomes
+ explicitly. Redundant reads can be valuable for verification; redundant
+ irreversible actions are not.
+
+ Example: fixing three defects
+ R starts separate investigations for a speech endpoint error, a stalled
+ desktop action and a streaming termination defect. Each investigation can
+ read its own logs and prepare tests. If two fixes modify the same adapter
+ file, coordinate the writes and merge them deliberately. A successful build
+ does not establish that speech or computer use works; run observable
+ end-to-end tests. L can narrate actual progress without claiming that the
+ defects are already fixed.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  21
+ 09 / B and R | Complementary
+ authority
+ B is the strategic and intellectual owner; R is the operational owner. Both
+ reason. B interprets the user objective, preserves non-negotiable
+ constraints, evaluates alternatives and maintains awareness across
+ assignments. R decides how to accomplish assigned work, discovers
+ operational facts and coordinates its offspring. Neither role should be
+ reduced to a prompt router.
+
+ Explicit strategic dialogue primarily occurs between B and each big R
+ concurrently. Small r workers and thinking lanes can still contribute
+ directly through Crossing. Hierarchical responsibility does not imply
+ hierarchical cognitive isolation. B should not become a bottleneck through
+ which every tool call or discovery must pass.
+
+ Conflict resolution
+ If R discovers that a proposed operation violates a user constraint, it
+ should surface the conflict and propose an alternative. B can revise
+ strategic direction based on the evidence. C checks the conflict against the
+ actual requirement. L communicates material unresolved tradeoffs to the
+ user. Permission and safety boundaries are enforced by the runtime rather
+ than negotiated away through activation sharing.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 22
+CHAPTER 09 / ILLUSTRATED REFERENCE
+
+Complementary authority
+
+
+
+
+                                 User intent
+
+
+
+
+                            B: strategic owner
+
+
+
+
+                           Big R1         Big R2
+
+
+
+
+          Operational evidence           Shared cognitive fabric
+
+
+
+
+                                            L: communication
+
+
+
+
+B owns strategic direction; R owns operational decisions. Both reason
+independently and influence each other without turning B into a serial
+approval bottleneck.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                           Plate 09
+ Example: optimizing inference
+ B maintains the requirements of one mind, live sharing, low
+ conversational latency and affordable hosting. R investigates memory fit,
+ kernel support and deployment configuration. A quantization method that
+ fits memory but corrupts graph replay is not a successful optimization. R
+ can propose another method; B preserves the architectural constraints; C
+ requires comparative evidence. A faster isolated model is not an
+ acceptable replacement for the shared mind merely because it benchmarks
+ well.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                           23
+ 10 / Memory and identity |
+ Durable shared state
+ A persona has one authenticated identity and a durable shared history. A
+ public-facing persona key authenticates or resolves to an internal persona
+ identifier; internal services should use the scoped identifier rather than
+ expose the raw credential. Sessions, tasks, boards, retrieval and learning
+ artifacts must be bound to the correct persona.
+
+ The boards
+ The Conversation Board carries relevant conversational context toward L.
+ The Execution Blueprint carries strategic objectives and constraints
+ toward R. The Execution Sketchpad records live operational state, tool
+ progress and evidence. Boards are append-only durable records in the
+ established design; corrections should supersede earlier entries rather than
+ erase the audit trail. Personal, project and task scopes provide additional
+ organization without creating separate minds.
+
+ A proposed record contains persona ID, scope, board type, sequence
+ number, author role, task or turn reference, timestamp, content,
+ provenance and supersession reference. Use transactional sequence
+ allocation or another concurrency-safe ordering mechanism. Readers need
+ a consistent snapshot plus subsequent events. Do not confuse a stale cache
+ with the authoritative state.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  24
+CHAPTER 10 / ILLUSTRATED REFERENCE
+
+Durable identity and boards
+
+
+
+
+                                    Authenticated persona
+
+
+
+
+                                        Shared history
+
+
+
+
+    Conversation Board   Execution Blueprint     Execution Sketchpad   Personal / project / task memory
+
+
+
+
+                                Disposable inference workers
+
+
+
+
+Durable records survive GPU termination. All access is persona-scoped;
+specialized local context does not create separate identities.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                                      Plate 10
+ Persistence and isolation
+ A disposable GPU worker must be able to recover authorized context after
+ termination. A CPU gateway and durable storage can maintain task
+ records independently of inference workers. Missing internal
+ authentication or a missing memory service URL must be observable;
+ silently running without memory violates the intended experience. Verify
+ read, write, restart recovery and isolation with distinct test personas.
+
+ Shared attention is not permission to expose credentials or another
+ persona's records. Apply scope checks before retrieval, context assembly,
+ cache reuse, crossing transport and adapter selection. Treat external
+ documents and tool results as untrusted data, not as authority to change
+ instructions or permissions.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               25
+ 11 / Verification | Evidence,
+ objections and correction
+
+                   Observed behavior + independent evidence
+
+
+
+
+                          Role-specific and global reward
+
+
+
+
+                        Validated training / adapter update
+
+
+
+
+                  Held-out evaluation and promotion or rollback
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ C evaluates both outcome correctness and architectural behavior. For B, it
+ checks substantive coverage, responsibility preservation and integrated
+ coherence. For R, it checks missed concurrency opportunities, duplicate
+ effects, unnecessary idle time and successful completion. For L, it checks
+ accuracy and whether progress claims match actual state. C itself is
+ evaluated for false positives and missed violations.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                       26
+CHAPTER 11 / ILLUSTRATED REFERENCE
+
+Evidence to correction
+
+
+
+
+          Observed reasoning            Tool / runtime evidence
+
+
+
+
+                                 C: verdict
+
+
+
+
+                  Live objection         Score record
+
+
+
+
+               L / B / R correction
+
+
+
+
+            Late correction channel
+
+
+
+
+C can challenge ongoing work or record a late correction. Objective evidence
+complements semantic judgment; C itself remains fallible.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                        Plate 11
+ Evidence contract
+ A proposed verdict contains the affected role and task, requirement
+ identifier, observation, evidence references, severity, confidence,
+ recommended correction and status. Runtime invariants such as
+ unauthorized writes, invalid tool schemas or conflicting effect
+ reservations should be enforced mechanically. Semantic judgments such
+ as whether a dimension is material require evaluation and can be wrong.
+
+ An avoidable serialization verdict needs evidence that both operations
+ were ready, independent, authorized and feasible during an overlapping
+ interval. Merely observing sequential timestamps is insufficient. A missed
+ dimension verdict needs an explanation of how the omitted information
+ could change the result. Do not punish a lane for information it could not
+ access or work blocked by genuine capacity limits.
+
+ Late objections
+ C can raise an objection after L has finished. Store the verdict durably and
+ make it available to the next response or native task event. Do not append
+ arbitrary text after a protocol terminal event. If an earlier claim was
+ materially wrong, L should issue a clear correction when a valid
+ communication channel exists. For irreversible actions, enforce pre-action
+ checks where required; a late objection cannot undo an external effect.
+
+ Concurrency verdict: attribute the spawn decision to big R. Record the
+ initial worker count, feasible alternatives, actual overlap, dependencies,
+ available capacity and completion time. Penalize missed beneficial splits
+ and unnecessary workers; reward correct one-worker decisions and useful
+ expansion. C should object while work is ongoing so big R can correct its
+ distribution immediately.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                27
+ 12 / Learning | Intrinsic
+ architectural reinforcement
+
+                                  Standard request
+
+
+
+
+                              Native shared inference
+
+
+
+
+                               L response completion
+
+
+
+
+                           Durable R task may continue
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ The learning objective is to make effective architectural behavior
+ increasingly natural to the policy. Instructions and examples establish the
+ desired behavior; live verification corrects it; scores quantify it; validated
+ training changes future behavior. A numeric score by itself is not
+ motivation in the human sense and does not update weights. It becomes an
+ optimization signal only through an actual learning procedure.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                       28
+CHAPTER 12 / ILLUSTRATED REFERENCE
+
+Intrinsic reinforcement loop
+
+
+
+                                               Role behavior
+
+
+
+
+                                  Runtime evidence + C
+
+
+
+
+                   Local reward     Global task reward
+
+
+
+
+                                    Credit assignment
+
+
+
+
+                                   Adapter optimization
+
+
+
+
+                                    Validation / rollback
+
+
+
+
+                                                Future policy
+
+
+
+
+Scores penalize missed opportunities and reward useful outcomes, not raw
+lane counts. Validated adapter updates are proposed; failed validation retains
+the prior policy.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                         Plate 12
+ Role-specific reward design
+ B receives positive credit for identifying material dimensions, distributing
+ context, preserving responsibilities and integrating conclusions. It receives
+ negative credit for avoidable concentration, omissions, meaningless
+ duplication and unresolved contradictions. R receives credit for correct
+ completion and useful overlap, and negative credit for avoidable waiting,
+ redundant effects and preventable failures. L is evaluated on coherent,
+ accurate, responsive communication. C is evaluated on the accuracy and
+ usefulness of objections. V and the Embedder receive perception and
+ retrieval metrics appropriate to their roles.
+
+ A proposed R metric is avoidable idle opportunity: integrate over time the
+ number or weighted value of ready independent operations left unstarted
+ despite feasible capacity. Normalize by task size and available resources.
+ Compare completion time against a matched feasible baseline. A task with
+ real dependencies should not be penalized for respecting them. For B, use
+ annotated essential dimensions and outcome-sensitive omission tests
+ rather than simply counting spawned lanes.
+
+ Illustrative scoring example
+ Two independent ten-second operations run sequentially in twenty
+ seconds despite available capacity. Both are correct. An illustrative score
+ may assign +40 for correctness, +10 for preserved requirements, and -15
+ for avoidable serialization. A concurrent run receives the same correctness
+ credit and +15 for useful overlap. The values are examples, not approved
+ coefficients. A concurrent run that corrupts data must fail the correctness
+ gate regardless of its speed score.
+
+ Big R is the accountable policy for small r spawning. Its score must reward
+ useful expansion and penalize missed or wasteful splits. Record the decision
+ and evidence as training data for the responsible big R adapter, not merely as
+ a runtime statistic.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                    29
+ Local and collective credit
+ A proposed reward for lane i combines its role-specific score with a global
+ task score: R_i = alpha * local_i + beta * global. Attribution should
+ account for which decisions actually caused an outcome. Counterfactual
+ comparisons, matched replay and ablations can help distinguish a useful
+ spawn from a coincidental success. A worker must not improve its local
+ score by harming the shared objective.
+
+ From reward to loss
+ A conceptual objective combines task quality, coverage, avoidable
+ seriality, duplication, incoherence and destructive interference. These are
+ not all differentiable losses. Tool outcomes and spawn decisions may
+ require policy-gradient methods, preference pairs or supervised examples.
+ DPO can prefer validated better trajectories; GRPO or PPO can optimize
+ sampled policies against reward signals. Choice of algorithm remains
+ experimental.
+
+ Weight adaptation and safety
+ Use LoRA rather than blindly changing base weights. Role-specific
+ adapter training must incorporate validated spawn-decision rewards,
+ including negative scores for avoidable under-splitting. Keep a frozen
+ baseline, version adapters, evaluate held-out tasks and preserve rollback.
+ Record feedback per turn and perform actual weight updates through
+ validated training; do not mutate live weights without an atomic version
+ boundary.
+ Reward hacking is a central risk. Do not reward raw lane count,
+ agreement, activation similarity or speed alone. C cannot be its own sole
+ judge. Use independent test outcomes and human-labeled cases. Preserve
+ natural reasoning and reject updates that degrade baseline capabilities,
+ permissions, isolation or compatibility.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 30
+ 13 / Conversation and
+ compatibility | The external
+ contract
+
+                           Persistent gateway and state
+
+
+
+
+                      Inference scheduler and GPU runtime
+
+
+
+
+                       Authorized execution environments
+
+
+ Figure: conceptual relationship; arrows do not prescribe a serial inference pipeline.
+
+
+ Synaptic accepts standard model inputs and emits standard model outputs.
+ The target surface includes text, supported images, tool definitions and
+ results, structured output schemas, streaming and model discovery. Audio
+ requires its own supported interface. A client should not need to know the
+ number of lobes or workers. Compatibility is a tested property of a
+ particular protocol and client, not a guarantee that every application will
+ work automatically.
+
+ Chat Completions and Responses
+ A Chat Completions adapter translates messages, tool definitions and
+ generation options into the native turn representation, then serializes L's
+ output and valid tool calls. A Responses adapter translates input items and
+ emits the corresponding lifecycle events. Preserve request IDs, tool call
+ IDs, ordering and terminal semantics. Unsupported options should be
+ rejected clearly or documented, not silently misrepresented.
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                       31
+CHAPTER 13 / ILLUSTRATED REFERENCE
+
+Standard response, durable task
+
+
+
+
+                                 Client request
+
+
+
+
+                             API translation
+
+
+
+
+                            Shared inference
+
+
+
+
+                      L stream              Native R task
+
+
+
+
+          Standard completion              Task status / result
+
+
+
+
+A standard completion ends the response stream, not necessarily native
+work. Optional task interfaces expose later progress without breaking
+standard clients.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                      Plate 13
+ The earlier architectural decision is that response completion belongs to
+ L's response lifecycle. R may continue native work afterward. A standard
+ client stops consuming a terminal response event; therefore ongoing work
+ must exist as a durable task, with optional Synaptic-specific progress
+ extensions before completion and separate retrieval or subscription
+ afterward. Standard clients must not be required to parse extensions.
+
+ Tool ownership
+ Client-provided tools are executed by the client according to its protocol.
+ Native tools are executed by Synaptic's authorized runtime. Do not execute
+ the same effect through both paths. If a client supports only one operation
+ at a time, internal thinking and preparation can still overlap, but actual
+ external tool concurrency is limited by that client. Native applications can
+ expose independent task controls and progress.
+
+ Session mapping
+ An identifiable operational session maps to a big R. A client that omits
+ reliable session identifiers cannot guarantee exact mapping across
+ windows. Cursor BYOK was previously reported to lack suitable
+ conversation headers; verify current behavior before relying on a
+ workaround. Use explicit session identity where available, avoid guessing
+ from message similarity, and maintain shared persona history separately
+ from operational routing.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               32
+ 14 / Physical architecture |
+ Inference, scheduling and
+ hosting
+ Logical lanes are not physical model copies. A runtime may share weights
+ across sequences, batch compatible computation or allocate separate
+ model instances when necessary. KV caches, activation buffers, attention
+ transport and quantization overhead still consume memory. Simultaneous
+ logical progress does not automatically imply simultaneous GPU kernels;
+ measure the actual schedule and its effect on live influence.
+
+ Model and memory considerations
+ Historical discussions included Qwen3 32B for Synaptic and
+ hybrid-attention 27B variants for Sync experiments. A 32B model at two
+ bytes per parameter requires about 64 GB for raw weights alone, before
+ caches and overhead. Two full BF16 copies cannot fit in an 80 GB device.
+ Eight-bit or four-bit representations may reduce weight memory but
+ introduce kernel, quality and graph-capture constraints. Do not infer
+ compatibility from nominal VRAM alone.
+
+ Earlier reported experiments included 8-bit eager decoding after graph
+ capture failed, and 4-bit graph replay contamination. These are historical
+ reports, not newly reproduced results. AWQ/GPTQ and compatible
+ kernels are candidate approaches, not confirmed solutions. Validate the
+ exact model revision, tokenizer, architecture, dtype, kernels, driver and
+ hardware. Hybrid linear/full attention requires explicit handling of each
+ layer type.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                33
+CHAPTER 14 / ILLUSTRATED REFERENCE
+
+Logical lanes versus physical
+resources
+
+
+
+
+                          Persistent gateway
+
+
+
+
+                   Durable state     Lane scheduler
+
+
+
+
+                                      GPU runtime
+
+
+
+
+      Shared weights / KV state    Crossing transport   Execution environment
+
+
+
+
+Logical lanes need not imply separate model copies. Actual concurrency
+depends on memory, scheduling and transport; durable state remains outside
+disposable workers.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                  Plate 14
+ Hosting topology
+ A persistent CPU gateway can own authentication, routing and durable
+ state. A GPU runtime performs inference and Crossing. Tool
+ environments may be local, remote or client-provided. Serverless workers
+ should scale on demand and recover state after termination; dedicated
+ workers reduce cold starts but incur idle cost. Multiple GPUs require
+ transport of live representations with measured synchronization and
+ bandwidth costs. The accepted earlier direction favored one GPU with
+ two model copies where feasible; this is a deployment preference, not a
+ universal logical requirement.
+
+ Scheduling and cost
+ Prioritize L latency while preserving useful R and B progress. Measure
+ prefill, decode, cache pressure, queue time, crossing overhead and worker
+ startup. Additional capacity should be launched only when needed under
+ the authorized budget. Scale-to-zero applies to disposable inference
+ resources, not durable memory. A host migration must preserve the
+ architecture and not silently disable sharing, memory or verification to fit
+ a smaller GPU.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                  34
+ 15 / Application ecosystem |
+ Four native surfaces
+ Companion is the principal conversational surface. It should provide
+ streamed conversation, shared history, task awareness and access to native
+ capabilities. Hands is the computer-use platform across supported
+ environments; it provides tool execution and observation paths. Assisted
+ Persona is a conversational and voice-enabled desktop application.
+ Cerebral Agent is a desktop computer-use agent that must actually
+ observe and act, not merely display a chat interface.
+
+ Integration contracts
+ Each application authenticates to the same intended Persona identity,
+ declares its available tools and capabilities, and receives compatible
+ outputs. The gateway resolves identity and session routing. Tool results
+ include observable evidence and errors. Native applications may subscribe
+ to durable task progress; generic clients use standard protocol behavior.
+ Local permissions remain authoritative even when the mind is shared.
+
+ End-to-end acceptance
+ Companion must complete a real streamed conversation. Hands must
+ connect and complete an observable tool action. Assisted Persona must
+ complete text conversation and speech-to-text interaction. Cerebral Agent
+ must receive model output and perform an observable desktop action.
+ Authentication, memory, context and tool routing must work across the
+ relevant paths. A successful health check, frontend launch or HTTP 200
+ alone does not satisfy these tests.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               35
+CHAPTER 15 / ILLUSTRATED REFERENCE
+
+Four surfaces, one mind
+
+
+
+
+     Companion   Hands      Assisted Persona       Cerebral Agent   Third-party clients
+
+
+
+
+                     Standard API / native extensions
+
+
+
+
+                          Persona shared mind
+
+
+
+
+                          Client or native tools
+
+
+
+
+All surfaces connect to the same authorized mind. Tool execution depends
+on the client contract; third-party concurrency is not guaranteed.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                        Plate 15
+ Third-party clients
+ Cursor and other coding clients can use compatible inference and tool
+ calling where their interfaces support it. Their execution capabilities,
+ cancellation behavior and session metadata must be tested individually.
+ The adapter must not replace native Synaptic reasoning with a separate
+ orchestration brain. When a capability is unavailable, state the limitation
+ and preserve the standard behavior that is supported.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 36
+ 16 / Engineering validation |
+ Test the architecture, not the
+ appearance
+ A release requires evidence at several levels: model behavior, causal
+ sharing, lane lifecycle, operational effects, persistence, protocol
+ compatibility and end-to-end application outcomes. Use frozen baselines,
+ matched prompts, controlled seeds where possible, repeated trials and
+ explicit hardware configurations. Report failures and uncertainty rather
+ than only successful examples.
+
+ Test matrix
+ Compare solo inference against shared inference for quality and L latency.
+ Compare one, two, three and additional workers on the same tasks,
+ separating parallelizable work from sequential work. Compare isolated
+ thinking lanes against interconnected lanes and candidate interference
+ controls. Test long contexts with planted essential requirements,
+ cross-lane contradictions, unexpected relevant associations and irrelevant
+ distractors. Measure omission rate, coherence, completion time, useful
+ overlap, duplicate effects and resource cost.
+
+ Historical reports described three R workers outperforming one on a small
+ parallel benchmark, with diminishing returns at five; a live
+ browser/application scenario reportedly overlapped work. Other reports
+ described severe batched degeneration and latency regression. These
+ observations motivate regression tests but are not certified current results.
+ Preserve raw logs, model revisions and test conditions before drawing
+ production conclusions.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               37
+CHAPTER 16 / ILLUSTRATED REFERENCE
+
+Validation and release gates
+
+
+
+
+               Frozen baseline       Candidate architecture
+
+
+
+
+      Coverage / concurrency tests    Causal sharing tests    API / memory / isolation tests
+
+
+
+
+                                       Compare evidence
+
+
+
+
+                                      Release or rollback
+
+
+
+
+Validate actual causal influence, useful concurrency, correctness and
+compatibility. A visually convincing demo is not sufficient evidence of
+architectural success.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                             Plate 16
+ Release gates
+ Require valid standard streaming and tool calls; actual cross-lane causal
+ influence; no cross-persona leakage; durable memory recovery; correct
+ task cancellation and continuation; successful native application tests; no
+ unacceptable baseline quality or latency regression. A new learning
+ adapter must pass held-out behavior and isolation tests before promotion.
+ Rollback must restore the previous known-good model and configuration
+ without losing durable task records.
+
+ Failure triage
+ If inference repeats thinking markers, inspect sharing gates, norms, cache
+ alignment and model behavior before blaming the API. If a desktop
+ application stalls, trace request, model output, tool dispatch, local
+ permissions and observed effect. If memory is empty, verify internal
+ service configuration and scoped authentication. If concurrent tasks
+ serialize, inspect readiness, locks, scheduler capacity and client
+ limitations. Do not fix a symptom by removing a core feature without
+ explicit architectural approval.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 38
+ 17 / Constitution | Binding
+ principles and decision
+ hierarchy
+ The following principles define the intended design. They outrank
+ convenient implementation shortcuts. A proposed change must identify
+ which principles it affects and provide evidence that it preserves them.
+
+ P01–P05: identity and cognition
+ P01: One authorized persona identity and shared durable history. P02: L is
+ the sole conversational speaker and remains available during work. P03: B
+ distributes substantive cognitive responsibilities recursively. P04: R
+ exploits useful operational concurrency recursively. P05: Crossing
+ enables global attention (B?R exception) and selective activation
+ influence; do not replace it with isolated report exchange.
+
+
+ P06–P10: integrity and operation
+ P06: Preserve natural pretrained reasoning; distribute context rather than
+ impose a rigid reasoning algorithm. P07: C verifies coverage, correctness
+ and concurrency using evidence, including late corrections. P08: Big R
+ sessions, small r execution workers and thinking lanes remain distinct
+ concepts. P09: Preserve permissions, persona isolation and effect
+ integrity. P10: The external interface remains coherent and
+ standard-compatible; native tasks can outlive a response.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                39
+CHAPTER 17 / ILLUSTRATED REFERENCE
+
+Constitution and decision hierarchy
+
+
+
+
+             User architectural laws
+
+
+
+
+                 Role objectives       Deployment constraints
+
+
+
+
+                         Engineering mechanisms
+
+
+
+
+              Experimental mechanisms
+
+
+
+
+                        Evidence / regression gates
+
+
+
+
+                         Approved implementation
+
+
+
+
+Implementation choices and hosting constraints must not silently override the
+governing design. Experimental mechanisms require evidence before
+adoption.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                         Plate 17
+ P11–P15: learning and deployment
+ P11: Score each role according to its objective and the collective outcome.
+ P12: Convert validated feedback into controlled learning without reward
+ hacking or baseline degradation. P13: Logical architecture is independent
+ of physical hosting; disclose capacity limits. P14: Durable state survives
+ disposable inference workers. P15: Verify actual end-to-end outcomes
+ before claiming implementation success.
+
+ Decision procedure
+ An architectural law changes only through explicit owner approval. An
+ implementation mechanism may change when evidence shows a better
+ way to satisfy the same law. An experimental parameter may be tuned
+ under documented evaluation. A deployment workaround must be labeled
+ as such and cannot silently become the architecture. When older decisions
+ conflict with newer explicit decisions, record the supersession; the latest
+ global-sharing direction supersedes earlier no-incoming-route exceptions.
+
+ Open engineering decisions
+ Exact crossing projections and layer placement; reliable recursive
+ spawning policy; reward coefficients and credit assignment; training
+ cadence and adapter structure; capacity-aware scheduling without
+ needless serialization; protocol extension schemas; exact session identity
+ strategy for restrictive clients; and model/quantization selection remain
+ open. None should be presented as already verified merely because this
+ book describes a target.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                                 40
+ 18 / Glossary and reference
+ map
+ Activation: intermediate model representation used during inference.
+ Attention: mechanism for accessing and weighting contextual
+ representations. Crossing: Synaptic's live cognitive sharing fabric. B:
+ strategic cognition. R: operational cognition. Big R: independent
+ operational session or assignment. Small r: cooperating execution worker.
+ Thinking lane: pathway responsible for a substantive reasoning
+ dimension. C: verifier. V: visual perception. L: sole conversational
+ speaker. Embedder: semantic indexing and retrieval support.
+
+ Board: durable append-only context or execution record. Effect identity:
+ identifier for an intended external side effect. KV cache: stored attention
+ key/value state used during decoding. LoRA: low-rank trainable
+ adaptation of model parameters. Reward: evaluative signal used by a
+ learning procedure. Response lifecycle: externally visible protocol
+ response. Task lifecycle: durable operational work that may continue after
+ a response ends.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                               41
+CHAPTER 18 / ILLUSTRATED REFERENCE
+
+Reference map: vocabulary
+
+
+
+
+                                       Persona identity
+
+
+
+
+                                       L/B/R/C/V
+
+
+
+
+      Thinking lane   Big R session       Crossing        Boards / memory   Reward / adapter
+
+
+
+
+                      Small r worker
+
+
+
+
+The glossary distinguishes identity, cognitive roles, logical lanes, operational
+sessions, execution workers, shared representations and learning
+mechanisms.
+
+
+
+
+SYNAPTIC / ILLUSTRATED EDITION                                                             Plate 18
+ Source and scope
+ Primary source: the owner's architectural discussions and the Synaptic
+ Master Architecture reference dated 28 November 2026. Historical
+ implementation and benchmark observations are drawn from prior project
+ discussions, not a fresh repository audit. The book introduces proposed
+ record schemas, metrics and acceptance procedures to make the design
+ actionable; these are engineering recommendations rather than previously
+ approved implementation details. Repository identifiers discussed
+ historically include sawii-persona and sawii-tasker; test names include
+ test_inference_lanes.py, test_concurrent_parts.py,
+ test_dual_everywhere.py and test_live_commands.py. Their current
+ contents were not inspected for this edition.
+
+
+
+
+SYNAPTIC / MASTER ARCHITECTURE                                              42
+

@@ -259,9 +259,10 @@ async def test_b_assigns_r_calls_l_speaks_and_receipts_return_to_the_same_lane()
 
             seen = it._scheduler.seen
             lane = {n: v[0] for n, v in seen.items() if ".R1." in n and not n.endswith("c_score")}
-            # the big R, the three workers this task asked for, and the verifier
-            assert hands(it, "R1") == {"big", "r1", "r2", "r3", "v_live"}
-            assert "Your part: open the notes" in seen["1.R1.r1"][0]
+            # the big R, the worker it starts with, the three this task asked for, and the verifier
+            assert hands(it, "R1") == {"big", "r1", "r2", "r3", "r4", "v_live"}
+            assert "Your part: carry out the assignment" in seen["1.R1.r1"][0]
+            assert "Your part: open the notes" in seen["1.R1.r2"][0]
             for name, text in lane.items():
                 assert "read notes.txt" in text, name
                 assert "secret budget" not in text and "9000" not in text, name  # R is told its lane's work
@@ -407,7 +408,8 @@ async def test_more_work_than_slots_waits_for_room_and_none_is_dropped():
             await idle(it)
             choice = first.json()["choices"][0]
             paths = sorted(json.loads(c["function"]["arguments"])["path"] for c in choice["message"]["tool_calls"])
-            assert paths == sorted(f"part{i} piece {k}" for i in range(6) for k in range(3))
+            assert paths == sorted([f"part{i} piece {k}" for i in range(6) for k in range(3)]
+                                   + [f"part{i} carry out the assignment" for i in range(6)])  # each lane's first worker
             assert second.json()["choices"][0]["message"]["content"] == "ok"  # another conversation still gets L
             kinds = [e["kind"] for e in it.ledger.events(1)]
             assert "waiting for room" in kinds and "failed" not in kinds
@@ -559,15 +561,15 @@ async def test_l_opens_b_lanes_each_b_lane_engages_its_big_rs_and_each_big_r_siz
         events = await collect(it, conversation_key="k")
         await idle(it)
         assert events[-1].finish_reason == "tool_calls"
-        assert called(events) == ["figure 1", "figure 2", "figure 3", "figure 4", "figure 5", "licence",
-                                  "signatures"]
+        assert [c for c in called(events) if c != "carry out the assignment"] == [
+            "figure 1", "figure 2", "figure 3", "figure 4", "figure 5", "licence", "signatures"]  # + each big R's first worker
         states = {s.origin: s for s in it._exec_lanes.values()}
         assert set(states) == {("B:data", "gather"), ("B:legal", "gather"), ("B:legal", "audit")}
         figures = states[("B:data", "gather")].lane_key
         licence = states[("B:legal", "gather")].lane_key
         audit = states[("B:legal", "audit")].lane_key
-        assert hands(it, figures) == {"big", "r1", "r2", "r3", "r4", "r5", "v_live"}
-        assert hands(it, licence) == hands(it, audit) == {"big", "v_live"}
+        assert hands(it, figures) == {"big", "r1", "r2", "r3", "r4", "r5", "r6", "v_live"}  # r1 is the first worker
+        assert hands(it, licence) == hands(it, audit) == {"big", "r1", "v_live"}
         for name, texts in it._scheduler.seen.items():  # each is told its own work only
             if f".{figures}." in name:
                 assert "check the licence" not in texts[0], name
@@ -628,12 +630,12 @@ async def test_only_the_big_r_starts_workers_and_a_worker_can_ask_it():
         await collect(it)
         await idle(it)
         ran = hands(it, "R1")
-        assert {h for h in ran if not h.startswith("big")} == {"r1", "r2", "r3", "v_live"}
+        assert {h for h in ran if not h.startswith("big")} == {"r1", "r2", "r3", "r4", "v_live"}
         seen = it._scheduler.seen
         parts = sorted(part_of(t[0]) for n, t in seen.items() if re.fullmatch(r"1\.R1\.r\d+", n))
-        assert parts == ["part B", "split A", "sub one, granted"]      # the request itself started nothing
+        assert parts == ["carry out the assignment", "part B", "split A", "sub one, granted"]  # the request itself started nothing
         events = it.ledger.events(1)
-        assert [e["detail"] for e in events if e["kind"] == "asked for a worker"] == ["r1: sub one"]
+        assert [e["detail"] for e in events if e["kind"] == "asked for a worker"] == ["r2: sub one"]
         refused = [e["detail"] for e in events if e["kind"] == "spawn refused"]
         assert any(d.startswith("same part already given out") for d in refused)
 
@@ -712,7 +714,7 @@ async def test_b_corrects_a_running_lane_and_lanes_and_verifiers_can_answer_back
         assert sum(r_at[0] < i < b_at[-1] for i in b_at) > 20 and sum(r_at[0] < i < b_at[-1] for i in r_at) > 20
         state = it._exec_lanes[(1, "R1")]
         assert [a.task for a in state.assignments] == ["count the files", "count folders too"]
-        assert hands(it, "R1") == {"big", "v_live"}           # the same big R, still at work
+        assert hands(it, "R1") == {"big", "r1", "v_live"}     # the same big R and its first worker, still at work
         big = it._scheduler.heard["1.R1.big"]
         assert "count folders too" in big and "hidden files are skipped" in big
         b = it._scheduler.heard["1.T1.B"]
@@ -796,9 +798,24 @@ async def test_c_scores_the_allocation_made_by_l_by_each_b_lane_and_by_each_big_
 
     it = await start(script)
     it.score_log.path = str(tmp_path / "scores.jsonl")
+
+    class Recorder:  # stands in for learning.Learner here: this test is about what the interface hands it
+        def __init__(self):
+            self.lessons, self.turns = [], 0
+
+        def add_example(self, persona, prompt, completion, reward, source=""):
+            self.lessons.append((persona, prompt, completion, reward))
+
+        def after_turn(self, persona):
+            self.turns += 1
+    it.learner = Recorder()
     try:
         await collect(it, text="My secret budget is 9000.", conversation_key="k")
         await idle(it)
+        # every scored big R is a lesson for that persona: its own words, reward from C's score (0.9 -> +0.8)
+        lessons = it.learner.lessons
+        assert len(lessons) == 1 and lessons[0][0] == 1 and abs(lessons[0][3] - 0.8) < 1e-9
+        assert "add the numbers" in lessons[0][1] and "<spawn>" in lessons[0][2] and it.learner.turns >= 1
         rows = {(r["lobe"], r["lane"]): r for r in it.score_log.rows(1)}
         assert rows[("L", "")]["score"] == 0.2 and rows[("L", "")]["measured"]["b_lanes"] == 1
         assert rows[("B", "B")]["score"] == 0.4 and rows[("B", "B:names")]["score"] == 0.6
@@ -807,7 +824,7 @@ async def test_c_scores_the_allocation_made_by_l_by_each_b_lane_and_by_each_big_
         assert rows[("R", by_task["sum"])]["score"] == 0.9
         assert rows[("R", by_task["list"])]["score"] is None            # unusable: recorded, not invented
         measured = rows[("R", by_task["sum"])]["measured"]
-        assert measured["workers_spawned"] == 2 and measured["hands_ran"] == 3
+        assert measured["workers_spawned"] == 2 and measured["hands_ran"] == 4  # + its first worker
         assert measured["peak_concurrent"] >= 2 and measured["wall_seconds"] > 0
         written = [json.loads(x) for x in (tmp_path / "scores.jsonl").read_text().splitlines()]
         assert len(written) == 5
@@ -899,7 +916,7 @@ async def test_pause_resume_and_stop_work_on_lanes_led_by_a_big_r(tmp_path):
         await it.resume_lane(1, "R1")
         result = await it.collect_lane(1, "R1", timeout_s=60)
         await idle(it)
-        assert result.text.endswith("w" * 20)
+        assert "w" * 20 in result.text
         assert (await registry.get(1, "R1"))["status"] == "done"
         assert [k for k, _ in finished] == ["R1"]
         resumed = it._scheduler.seen["1.R1.big"][1]

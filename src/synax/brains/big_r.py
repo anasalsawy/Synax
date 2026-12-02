@@ -197,6 +197,21 @@ class BigRound:
             self._inbox.get_nowait()
         self._big_task = self._start_hand(
             name, "", "runtime", lambda brief: big_r_note(brief) + (f"\n\n{also}" if also else ""), inbox=self._inbox)
+        if self._big_passes == 1:
+            self._first_worker()
+
+    FIRST_PART = "carry out the assignment"
+
+    def _first_worker(self) -> None:
+        """Adaptive Concurrency: every assignment starts with ONE small r. The big R adds more by itself,
+        whenever independent work can finish faster; this one is not a count to fill, only the start."""
+        self._parts.add(self.FIRST_PART)
+        self.state.workers_spawned += 1
+        name = f"r{self.state.workers_spawned}"
+        self.host.ledger.record(self.persona_id, "started its first worker", self.state.lane_key,
+                                detail=f"{name} (by the runtime): {self.FIRST_PART}",
+                                conversation=self.state.conversation_key)
+        self._start_hand(name, self.FIRST_PART, "runtime", lambda brief: worker_note(brief, name, self.FIRST_PART, []))
 
     def spawn(self, part: str, by: str) -> None:
         """The big R starts a worker; from anyone else it is a request to the big R."""

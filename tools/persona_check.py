@@ -107,6 +107,13 @@ FEATURES = [
         ("each layer reads the regions of every peer the hand can see", ATT, "_shared_forward", r"st\.decode_plan\(|_static_attend\("),
         ("live session builds that shared attention", HS, "HogwildSession._ensure_started", r"SharedAttention\("),
     ]),
+    ("Activation sharing: a routed sender's latest states written into the receiver's slot positions at every layer, full strength, nothing blended",
+     (ATT, "SharedAttention.slot_sources"), [
+        ("layout gives a receiver its slot region", ATT, "SharedAttention.layout", r"slot_sources\("),
+        ("each layer writes the slots before attending (eager)", ATT, "_shared_forward", r"slot_writes\("),
+        ("each layer writes the slots before attending (graph path)", ATT, "_static_attend", r"index_copy_\(1, bufs\[\"sdst\"\]"),
+        ("only listed routes carry slots", ATT, "SharedAttention.slot_sources", r"can_inject\("),
+    ]),
     ("Sharing permissions: attention persona-wide; activation only along listed routes", (SRC + "shared_mind/sharing_policy.py", "can_inject"), [
         ("attention layout asks the attention policy", ATT, "SharedAttention.layout", r"can_attend\("),
         ("every claimed hand gets its lobe", HS, "HogwildSession.claim_hands", r"lobe_of\("),
