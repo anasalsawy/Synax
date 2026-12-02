@@ -89,7 +89,7 @@ def calls(rel: str, path: str, pattern: str) -> str | None:
 ADP, II = SRC + "adapters/openai_adapter.py", SRC + "brains/inference_interface.py"
 HG, HS, ATT = SRC + "brains/hogwild_group.py", SRC + "brains/hogwild_session.py", SRC + "shared_mind/attention.py"
 BM, SRV = SRC + "brain/bmind.py", SRC + "server.py"
-FUS, BIGR = SRC + "shared_mind/fusion.py", SRC + "brains/big_r.py"
+BIGR = SRC + "brains/big_r.py"
 # Parts of the earlier application that are not in this repository yet (docs/MISSING.md).
 HOST, VOICE, LIFE = SRC + "host/mind.py", SRC + "voice/calls.py", SRC + "life/initiative.py"
 
@@ -107,22 +107,8 @@ FEATURES = [
         ("each layer reads the regions of every peer the hand can see", ATT, "_shared_forward", r"st\.decode_plan\(|_static_attend\("),
         ("live session builds that shared attention", HS, "HogwildSession._ensure_started", r"SharedAttention\("),
     ]),
-    ("In-batch layer fusion: hidden states of all rows in a step fused at layers 3/5/7", (FUS, "_cross_mix"), [
-        ("live session builds the layer fusion", HS, "HogwildSession._ensure_started", r"LiveFusion\("),
-        ("fusion hooks layers 3/5/7 of the model", FUS, "LiveFusion.__init__", r"register_forward_hook\("),
-        ("each hooked layer fuses the step's rows", FUS, "LiveFusion._make_hook", r"_cross_mix\("),
-        ("every decode step prepares the fusion inputs", HS, "HogwildSession.step", r"_fusion\.prepare\("),
-    ]),
-    ("Crossing (secondary): activation signals published/consumed across groups",
-     (SRC + "brains/crossing.py", "Crossing.publish"), [
-        ("live fusion owns a Crossing instance", FUS, "LiveFusion.__init__", r"Crossing\("),
-        ("each step reads outside hands' Crossing signals", FUS, "LiveFusion.prepare", r"crossing\.latest_ready\("),
-        ("each step publishes its rows to Crossing", FUS, "LiveFusion.publish", r"crossing\.publish\("),
-        ("the session step publishes after every forward", HS, "HogwildSession.step", r"_fusion\.publish\("),
-    ]),
     ("Sharing permissions: attention persona-wide; activation only along listed routes", (SRC + "shared_mind/sharing_policy.py", "can_inject"), [
         ("attention layout asks the attention policy", ATT, "SharedAttention.layout", r"can_attend\("),
-        ("layer fusion and Crossing ask the activation policy", FUS, "LiveFusion.prepare", r"can_inject\("),
         ("every claimed hand gets its lobe", HS, "HogwildSession.claim_hands", r"lobe_of\("),
         ("each lane keeps its own history region", HS, "HogwildSession.claim_hands", r"claim_lane\("),
     ]),

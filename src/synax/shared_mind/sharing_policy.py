@@ -7,7 +7,8 @@ cannot.
   attention   access to information: a hand's query over another hand's
               keys/values, live or finished (SharedAttention).
   activation  direct influence: another hand's hidden states mixed into a
-              hand's own (LiveFusion, in-batch fusion and Crossing).
+              hand's own. No such mixing exists in this repository: the blending
+              layer (LiveFusion) was removed.
 
 A route closed in one channel says nothing about the other.
 
