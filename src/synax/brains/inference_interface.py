@@ -97,6 +97,7 @@ class PersonaInferenceInterface:
         registry: LaneRegistry | None = None,
         on_lane_finished: "Callable[[Any, str, dict], Any] | None" = None,
         score_log: "ScoreLog | None" = None,
+        learner=None,
     ):
         self.hf = hf
         # Capacity: each can be set at deploy time. A hand must hold the whole
@@ -153,6 +154,7 @@ class PersonaInferenceInterface:
         self._notice_listeners: "dict[tuple[Any, int], list]" = {}
         # C scores each allocation: L's B lanes, each B lane's big Rs, each big R's workers.
         self.score_log = score_log or ScoreLog(_os.environ.get("PERSONA_SCORE_LOG") or None)
+        self.learner = learner  # brains/learning.Learner: every scored turn is a lesson, behind the gate
         self.c_scoring = _os.environ.get("PERSONA_C_SCORING", "1") != "0"
         self.score_budget = int(_os.environ.get("PERSONA_SCORE_BUDGET", 200))
         self._feedback: "dict[tuple[Any, str], str]" = {}  # (persona, "L" or a B lane) -> C's last view
@@ -476,6 +478,18 @@ class PersonaInferenceInterface:
         while self._background:
             await asyncio.wait(set(self._background))
 
+    def _lesson(self, persona_id, r, score: float, why: str) -> None:
+        """The big R's own words, scored by C, are this turn's training example (reward -1..1 from the score)."""
+        words = "".join(x for x in r.pieces.get("big", []) if INJECTED not in x).strip()
+        if not words:
+            return
+        prompt = f"Big R assignment:\n{r.state.brief(per_result=300, total=1500)}\n\nBig R:\n"
+        self.learner.add_example(persona_id, prompt, words, (score - 0.5) * 2.0, source=f"{r.state.lane_key}: {why[:120]}")
+        try:
+            asyncio.get_running_loop().run_in_executor(None, self.learner.after_turn, persona_id)  # off the serving path
+        except RuntimeError:
+            self.learner.after_turn(persona_id)
+
     async def _c_judge(self, persona_id: Any, task: tuple, cue: str, budget: int) -> str:
         self._turn_counter += 1
         prefix = f"{persona_id}.J{self._turn_counter}."
@@ -551,6 +565,8 @@ class PersonaInferenceInterface:
             if score is None:
                 self.ledger.record(persona_id, "gave no usable score", lane or lobe, conversation=conversation_key)
                 continue
+            if r is not None and self.learner is not None:
+                self._lesson(persona_id, r, score, why)
             said = f"{score:.2f} out of 1. {why}"
             if r is None:
                 self._feedback[(persona_id, lane or lobe)] = said

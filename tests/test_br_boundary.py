@@ -93,8 +93,8 @@ def run(model, monkeypatch, channel, *, b_seed=1, r_seed=100, when="live", steps
 @pytest.mark.parametrize("when", ["live", "injected"])
 @pytest.mark.parametrize("changed,watched", [("b_seed", R_SIDE), ("r_seed", B_SIDE)],
                          ids=["B to R", "R to B"])
-def test_attention_is_shared_both_ways(model, monkeypatch, changed, watched, when):
-    for channel, influenced in (("attention", True),):
+def test_attention_is_shared_both_ways_and_activation_is_not(model, monkeypatch, changed, watched, when):
+    for channel, influenced in (("attention", True), ("activation", False)):
         with monkeypatch.context() as m:
             a = run(model, m, channel, when=when)
             b = run(model, m, channel, when=when, **{changed: 500})
@@ -106,7 +106,7 @@ def test_attention_is_shared_both_ways(model, monkeypatch, changed, watched, whe
 
 
 @pytest.mark.parametrize("first,second", [("m.B", "l.big"), ("l.big", "m.B"), ("m.dim1", "l.r1"), ("l.r1", "m.dim1")])
-@pytest.mark.parametrize("channel,influenced", [("attention", True)])
+@pytest.mark.parametrize("channel,influenced", [("attention", True), ("activation", False)])
 def test_finished_reasoning(model, monkeypatch, first, second, channel, influenced):
     if channel == "activation":
         close_attention(monkeypatch)
@@ -129,7 +129,7 @@ def test_finished_reasoning(model, monkeypatch, first, second, channel, influenc
     assert (not torch.equal(go(10), go(20))) == influenced
 
 
-@pytest.mark.parametrize("channel", ["attention"])
+@pytest.mark.parametrize("channel", ["attention", "activation"])
 def test_personas_stay_isolated(model, monkeypatch, channel):
 
     def go(seed):

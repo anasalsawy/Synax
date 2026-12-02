@@ -20,7 +20,18 @@ import types
 import torch
 import torch.nn.functional as F
 
-from .sharing_policy import can_attend, is_lane_task
+from .sharing_policy import can_attend, can_inject, is_lane_task
+
+SLOTS = 4        # a routed sender's latest states written into the receiver's slot positions, at every layer
+MAX_SENDERS = 6  # senders that can route into one hand (policy.ACTIVATION_ROUTES has at most five)
+
+
+
+def _rerope(x, delta, cos, sin):
+    """Move keys that sit rotated by position j to rotation j+delta (delta may be negative or zero)."""
+    d = delta.abs()
+    sign = torch.where(delta < 0, -1.0, 1.0).to(cos.dtype)
+    return _rope(x, cos[d], sin[d] * sign[..., None])
 
 
 def _rope(x, cos, sin):
@@ -117,6 +128,9 @@ class SharedAttention:
             caps += [lane_cap] * n_lanes
         names += [f"hand{h}" for h in range(n_hands)]
         caps += [hand_cap] * n_hands
+        names += [f"slot{h}" for h in range(n_hands)] + ["scratch"]  # activation slots, one block per hand
+        caps += [SLOTS * MAX_SENDERS] * n_hands + [1]
+        self._stepping: dict[int, int] = {}  # hand -> tokens it writes in the step being planned
         if self.views:
             names += [f"view{h}" for h in range(n_hands)]
             caps += [view_cap] * n_hands
@@ -163,6 +177,9 @@ class SharedAttention:
             dev = self.buf[self.layers[0].layer_idx][0].device
             self.static[B] = dict(
                 write=torch.zeros(B, dtype=torch.long, device=dev),
+                ssrc=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
+                sdst=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
+                sdel=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
                 kpos=torch.zeros(B, dtype=torch.long, device=dev),
                 rot=torch.zeros(B, len(self.names), dtype=torch.long, device=dev),
                 seglen=torch.zeros(B, len(self.names), dtype=torch.int32, device=dev),
@@ -173,7 +190,19 @@ class SharedAttention:
     def static_plan(self, hands):
         """Fill the static index/mask tensors for this step (call before replaying the graph)."""
         B = len(hands)
+        self._stepping = {h: 1 for h in hands}
         bufs = self.static_rows(B)
+        scratch = self.region["scratch"][0]
+        MS = SLOTS * MAX_SENDERS
+        ssrc = torch.full((B * MS,), scratch, dtype=torch.long)
+        sdst = torch.full((B * MS,), scratch, dtype=torch.long)
+        sdel = torch.zeros(B * MS, dtype=torch.long)
+        for b, h in enumerate(hands):
+            for i, (a, d, dl) in enumerate(self.slot_writes(h)):
+                ssrc[b * MS + i], sdst[b * MS + i], sdel[b * MS + i] = a, d, dl
+        bufs["ssrc"].copy_(ssrc, non_blocking=True)
+        bufs["sdst"].copy_(sdst, non_blocking=True)
+        bufs["sdel"].copy_(sdel, non_blocking=True)
         write = torch.zeros(B, dtype=torch.long)
         kpos = torch.zeros(B, dtype=torch.long)
         rot = torch.zeros(B, len(self.names), dtype=torch.long)
@@ -344,6 +373,7 @@ class SharedAttention:
         names.append("step_header")
         for p in peers:
             names += ([f"view{p}"] if self.views else []) + [f"hand{p}"]
+        names += [f"slot{h}"] if self.slot_sources(h) else []
         names += ["sep"]
         names += ([f"view{h}"] if self.views else []) + [f"hand{h}"]
         w = self.write_region(h)
@@ -351,6 +381,8 @@ class SharedAttention:
         out = []
         for nm in names:
             n = self.length[nm] + T * (nm == w)  # + own new tokens
+            if nm == f"slot{h}":
+                n = sum(c for _, c, _ in self.slot_sources(h))
             skip = 0
             if nm.startswith("hand") and nm != own:
                 # A peer's role instructions are private to that peer: every
@@ -361,8 +393,39 @@ class SharedAttention:
             out.append((nm, n - skip, skip))
         return out
 
+    def slot_sources(self, h):
+        """Activation sharing: (buffer index of the first state, how many, its index in the sender's region) for
+        every sender whose route into hand ``h`` exists. Full strength, nothing blended: the receiver reads these
+        as extra positions in front of its own tokens; its own states are never altered. No route, no slots."""
+        out = []
+        if f"slot{h}" not in getattr(self, "region", {}):
+            return out  # no slot block allocated for this hand
+        for s in range(self.n):
+            if s == h or self.tasks[s] is None or self.tasks[h] is None or len(out) >= MAX_SENDERS:
+                continue
+            if self.lobes[s] is None or self.lobes[h] is None:
+                continue
+            if not can_inject(self.tasks[s], self.lobes[s], self.tasks[h], self.lobes[h]):
+                continue
+            eff = self.length[f"hand{s}"] + getattr(self, "_stepping", {}).get(s, 0)
+            n = min(SLOTS, eff)
+            if n:
+                out.append((self.region[f"hand{s}"][0] + eff - n, n, eff - n))
+        return out
+
+    def slot_writes(self, h):
+        """(source buffer index, destination buffer index, rotation change) for each slot position of ``h``."""
+        start, _ = self.region[f"slot{h}"]
+        rows, i = [], 0
+        for src, n, j0 in self.slot_sources(h):
+            for t in range(n):
+                rows.append((src + t, start + i, i - (j0 + t)))
+                i += 1
+        return rows
+
     def decode_plan(self, hands, device, T=1):
         """Per-step plan shared by all layers: regions to read, per-row query rotations, mask."""
+        self._stepping = {h: T for h in hands}
         views = []
         for h in hands:
             pos, seen = 0, {}
@@ -522,6 +585,12 @@ def _shared_forward(self, hidden_states, position_embeddings=None, attention_mas
             v_buf[:, start + j:start + j + T] = v[r]
         if self.layer_idx == st.first:
             st.plan = st.decode_plan(hands, q.device, T)
+        for h in hands:  # activation slots: the routed senders' latest states, placed in front of h's own tokens
+            rows = st.slot_writes(h)
+            if rows:
+                src, dst, dl = (torch.tensor(c, device=q.device) for c in zip(*rows))
+                k_buf[:, dst] = _rerope(k_buf[:, src], dl, st._cos[0], st._sin[0])
+                v_buf[:, dst] = v_buf[:, src]
         regions, rot, mask = st.plan
         Hkv, G, S = k_buf.shape[0], q.shape[1] // k_buf.shape[0], len(regions)
         qt = q.transpose(1, 2)[:, :, None].expand(-1, -1, S, -1, -1)              # [B, T, S, H, D]
@@ -551,6 +620,9 @@ def _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B):
     kr = _rope(k[:, :, 0], cos[bufs["kpos"]][:, None], sin[bufs["kpos"]][:, None])   # [B, Hkv, D]
     k_buf.index_copy_(1, bufs["write"], kr.transpose(0, 1))
     v_buf.index_copy_(1, bufs["write"], v[:, :, 0].transpose(0, 1))
+    # activation slots (fixed shapes: unused entries copy into the scratch position, which nobody reads)
+    k_buf.index_copy_(1, bufs["sdst"], _rerope(k_buf[:, bufs["ssrc"]], bufs["sdel"], cos, sin))
+    v_buf.index_copy_(1, bufs["sdst"], v_buf[:, bufs["ssrc"]])
     Hkv = k_buf.shape[0]
     G = q.shape[1] // Hkv
     R = len(st.names)

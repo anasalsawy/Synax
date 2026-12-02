@@ -153,6 +153,17 @@ def changed_by(model, sender, names, **kw):
     return {n for n in names if n != sender and not torch.equal(base[n], other[n])}
 
 
+@pytest.mark.parametrize("together", [True, False], ids=["one step", "one after another"])
+@pytest.mark.parametrize("sender", list(HANDS))
+def test_activation_routes_one_hop(model, monkeypatch, sender, together):
+    """Attention closed; sender and one receiver alone. Words reach the
+    receiver only along a permitted injection route."""
+    close_attention(monkeypatch)
+    for receiver in HANDS:
+        if receiver == sender:
+            continue
+        got = receiver in changed_by(model, sender, [sender, receiver], together=together, steps=2)
+        assert got == spec_injects(sender, receiver), f"activation {sender} -> {receiver}"
 
 
 def reachable(sender):
@@ -166,8 +177,27 @@ def reachable(sender):
     return seen
 
 
+@pytest.mark.parametrize("together", [True, False], ids=["one step", "one after another"])
+@pytest.mark.parametrize("sender", list(HANDS))
+def test_activation_with_everyone_live_never_leaks_through_relays(model, monkeypatch, sender, together):
+    """All hands live for several steps: nothing arrives that the routes, even
+    chained, cannot carry. So L and B never steer execution, workers never
+    leave their lane, and nothing reaches C."""
+    close_attention(monkeypatch)
+    got = changed_by(model, sender, list(HANDS), together=together, steps=4)
+    assert got <= reachable(sender), f"{sender} leaked to {got - reachable(sender)}"
+    direct = {r for r in HANDS if spec_injects(sender, r)}
+    assert direct <= got, f"{sender} failed to reach {direct - got}"
 
 
+def test_the_relay_limits_are_the_ones_the_specification_wants():
+    for sender in ("m.L", "m.B", "m.dim1"):
+        assert reachable(sender) <= {"m.B", "m.dim1"}
+    assert reachable("a.r1") == {"a.r2"}
+    assert reachable("b.r1") == set()
+    assert reachable("m.V") == set()
+    for sender in HANDS:
+        assert not any(HANDS[r][1] == "C" for r in reachable(sender))
 
 
 @pytest.mark.parametrize("source", list(HANDS))
@@ -214,9 +244,37 @@ def test_attention_routes_finished_words(model, monkeypatch, source, lane_still_
         assert (not torch.equal(a, b)) == spec_attends(reader, source), f"{reader} reads finished {source}"
 
 
+def test_pathways_added_mid_run_inherit_routes(model, monkeypatch):
+    close_attention(monkeypatch)
+
+    def go(changed):
+        s = session(model)
+        try:
+            first = ["m.L", "m.C", "a.big"]
+            for n in first:
+                s.claim_hands([n], HANDS[n][0])
+                s.prefill(n, ids(seed_of(n, changed)))
+            s.step(first, torch.cat([ids(seed_of(n, changed) + 1, 1) for n in first]))
+            later = {"m.dim7": MIND, "a.r9": LANE, "n.big": (1, "R3")}
+            for n, task in later.items():
+                s.add_hand(n, task)
+                s.prefill(n, ids(len(n) * 977))
+            names = first + list(later)
+            out = s.step(names, torch.cat([ids(seed_of(n, changed) + 2, 1) if n in HANDS else ids(len(n) * 13, 1)
+                                           for n in names]))
+            return {n: out[i].clone() for i, n in enumerate(names)}
+        finally:
+            s.shutdown()
+
+    base = go(None)
+    for sender, reached in (("m.L", {"m.dim7"}), ("m.C", {"m.L", "m.dim7", "a.r9", "n.big", "a.big"}),
+                            ("a.big", {"a.r9", "n.big"})):
+        other = go(sender)
+        got = {n for n in base if n != sender and not torch.equal(base[n], other[n])}
+        assert got == reached, (sender, got)
 
 
-@pytest.mark.parametrize("channel", ["attention"])
+@pytest.mark.parametrize("channel", ["activation", "attention"])
 def test_fixed_shape_decode_path_uses_the_same_routes(model, monkeypatch, channel):
     """The path CUDA graphs capture, built from the same layout and fusion
     buffers, replayed eagerly on CPU."""
