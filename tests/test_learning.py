@@ -30,42 +30,65 @@ def ex(task, split):
     return prompt, text
 
 
-def weights(model):
-    return [getattr(l.self_attn, n).weight.detach().clone() for l in model.model.layers for n in learning.TARGETS]
+def fingerprint(model):
+    return {k: (float(v.sum(dtype=torch.float64)), *map(float, torch.aminmax(v))) for k, v in model.state_dict().items()}
 
 
-def test_every_scored_turn_updates_the_weights_behind_the_gate(real, tmp_path):
+def test_every_lobe_learns_its_own_adapter_behind_the_gate(real, tmp_path):
+    """L, B and R each have their own lessons and their own adapter lineage; only promoted roles are installed, for
+    that persona and role only; the base weights never move; checkpoints keep optimizer state and reload identical."""
     model, tok = real
     memo = {id(t): t for t in list(model.parameters()) + list(model.buffers())}
     shadow = copy.deepcopy(model, memo)           # shares the frozen base tensors: no second copy of the model
-    learner = Learner(model, shadow, tok, str(tmp_path), steps=3, lr=5e-5)
-    base = weights(model)
-    # earlier, already-learned turns of both signs: the held-out evidence the gate leans on
-    ids = []
-    for t in TASKS[:3]:
-        ids += [learner.add_example("alice", *ex(t, True), 0.8), learner.add_example("alice", *ex(t, False), -0.6)]
-    Examples(str(tmp_path), "alice").mark_used(ids, "v0000")
-
-    # a benign turn: C scored the split well
-    learner.add_example("alice", *ex(TASKS[4], True), 0.9, source="turn 1")
+    installed = {}
+    learner = Learner(shadow, tok, str(tmp_path), steps=3, lr=5e-5, tolerance=0.15,
+                      install=lambda p, r, st, meta: installed.__setitem__((p, r), (st, meta)) if st else installed.pop((p, r), None))
+    base = fingerprint(model)
+    ex_store = Examples(str(tmp_path), "alice")
+    for role in ("L", "B", "R"):                  # earlier, already-learned turns of both signs per role
+        ids = []
+        for t in TASKS[:3]:
+            ids += [learner.add_example("alice", *ex(t, True), 0.8, role=role), learner.add_example("alice", *ex(t, False), -0.6, role=role)]
+        ex_store.mark_used(ids, "v0000")
+    for role in ("L", "B", "R"):                  # this turn: every lobe scored for its own decision
+        learner.add_example("alice", *ex(TASKS[4], True), 0.9, source="turn 1", role=role)
     out = learner.after_turn("alice")
-    print("\nbenign turn:", out)
-    assert out["promoted"] and Registry(str(tmp_path), "alice").current == out["version"]
-    live = weights(model)
-    assert any(not torch.equal(a, b) for a, b in zip(live, base))            # the serving weights really moved
-    assert Examples(str(tmp_path), "alice").all()[-1]["used_in"] == out["version"]
-
-    # a poisoned turn: a huge reward for the opposite of everything learned; the gate refuses it
-    learner.add_example("alice", *ex(TASKS[5], False), 1.0, source="poison")
-    learner.add_example("alice", *ex(TASKS[5], True), -1.0, source="poison")
+    print("\nper-role gate:", {r: (o["version"], o["promoted"], o["own_ok"], o["gap_ok"], o["general_ok"]) for r, o in out["roles"].items()})
+    assert set(out["roles"]) == {"L", "B", "R"}
+    promoted = [r for r, o in out["roles"].items() if o["promoted"]]
+    assert promoted, "at least one role's benign lesson must pass the gate"
+    for role, o in out["roles"].items():
+        m = Registry(str(tmp_path), "alice", role).meta(o["version"])
+        assert m["has_optimizer"] and m["sha256"] and m["step"] > 0
+        assert m["grad_norms"] and all(g == g and g < float("inf") for g in m["grad_norms"]) and max(m["grad_norms"]) > 0
+        assert (("alice", role) in installed) == o["promoted"]               # only promoted roles go live
+        assert all(e["used_in"] == o["version"] for e in ex_store.all(role) if e["source"] == "turn 1")
+    assert all(k[0] == "alice" for k in installed)
+    assert fingerprint(model) == base                                       # the base weights never move
+    # durable: a new learner (restart) reinstalls the very same accepted weights
+    again = {}
+    l2 = Learner(shadow, tok, str(tmp_path), install=lambda p, r, st, meta: again.__setitem__((p, r), st))
+    assert sorted(l2.restore("alice")) == sorted(promoted)
+    for role in promoted:
+        a, b = installed[("alice", role)][0], again[("alice", role)]
+        assert all(torch.equal(a[k][0], b[k][0]) and torch.equal(a[k][1], b[k][1]) for k in a)
+    # continued learning resumes from the accepted step and optimizer
+    role = promoted[0]
+    step1 = out["roles"][role]["step"]
+    learner.add_example("alice", *ex(TASKS[5], True), 0.9, source="turn 2", role=role)
+    assert learner.after_turn("alice")["roles"][role]["step"] > step1
+    # a poisoned lesson for R is refused and what serves R stays as it was
+    served = installed.get(("alice", "R"))
+    learner.add_example("alice", *ex(TASKS[5], False), 1.0, source="poison", role="R")
+    learner.add_example("alice", *ex(TASKS[5], True), -1.0, source="poison", role="R")
     learner.steps, learner.lr = 8, 2e-3
-    bad = learner.after_turn("alice")
-    print("poisoned turn:", bad)
-    assert not bad["promoted"] and all(torch.equal(a, b) for a, b in zip(weights(model), live))  # live untouched
-    assert Registry(str(tmp_path), "alice").current == out["version"]         # the good version still serves
-
-    # rollback restores the frozen baseline exactly
-    assert learner.rollback("alice") is None
-    assert all(torch.equal(a, b) for a, b in zip(weights(model), base))
-    # adapters belong to one persona
-    assert Registry(str(tmp_path), "bob").current is None and Examples(str(tmp_path), "bob").all() == []
+    bad = learner.after_turn("alice")["roles"]["R"]
+    print("poisoned gate:", bad["promoted"], bad["own_ok"], bad["gap_ok"], bad["general_ok"])
+    assert not bad["promoted"] and installed.get(("alice", "R")) is served
+    # rollback reinstalls the previous version, or clears the slot at the baseline
+    for r in list(promoted):
+        learner.rollback("alice", r)
+    assert learner.rollback("alice", "L") is None and ("alice", "L") not in installed
+    # adapters belong to one persona and one role
+    assert Registry(str(tmp_path), "bob", "R").current is None and Examples(str(tmp_path), "bob").all() == []
+    learning.detach(shadow)

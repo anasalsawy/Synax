@@ -4,9 +4,9 @@ After each turn C's score of a big R's spreading of work becomes a training exam
 as the completion, reward from the score). A few small LoRA steps are taken on a SHADOW copy of the model;
 the update goes live only if the gate passes: the turn's own lesson moved the right way, the rewarded
 behaviour is not less likely than the punished one on earlier held-out examples, and ordinary language is
-not worse. Live, the update is written in place into the same weight tensors (so captured CUDA graphs stay
-valid) from the frozen baseline plus the adapter, under one lock, and rolling back writes the baseline back.
-Adapters are versioned per persona; a rejected version is kept for audit and the serving weights do not move.
+not worse. Live, each persona's role has its own adapter in the serving attention's fixed banks (updated in place, so captured
+CUDA graphs stay valid, under one lock); rolling back reinstalls the previous version or clears the slot.
+Adapters are versioned per persona and per role; a rejected version is kept for audit and the serving weights do not move.
 """
 from __future__ import annotations
 
@@ -79,26 +79,35 @@ def _logp(model, tok, prompt, completion):
     return F.log_softmax(logits.float(), -1).gather(1, torch.tensor(c)[:, None]).mean()
 
 
-def train(model, tok, examples, *, steps=2, lr=3e-4, rank=4, alpha=8.0):
+def train(model, tok, examples, *, steps=2, lr=3e-4, rank=4, alpha=8.0, baseline=0.0, opt_state=None):
+    """Policy-learning update of the LoRA parameters only: loss = -advantage x log p(decision), the advantage being
+    the reward minus ``baseline`` (the role's recent average). ``opt_state`` resumes the last accepted optimizer."""
     params = attach(model, rank, alpha)
     for p in model.parameters():
         p.requires_grad_(False)
     for p in params:
         p.requires_grad_(True)
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
-    top = max(abs(e["reward"]) for e in examples) or 1.0
+    if opt_state is not None:
+        opt.load_state_dict(opt_state)
+    top = max(abs(e["reward"] - baseline) for e in examples) or 1.0
+    first_grad = None
     with torch.enable_grad():
         for _ in range(steps):
             for e in examples:
-                w = e["reward"] / top
+                w = (e["reward"] - baseline) / top  # the advantage
                 lp = _logp(model, tok, e["prompt"], e["completion"])
                 loss = -w * lp if w > 0 else (-w) * torch.clamp(lp, min=-6.0)
                 (loss / len(examples)).backward()
+            if first_grad is None:
+                first_grad = [float(p.grad.norm()) if p.grad is not None else 0.0 for p in params]
             opt.step()
             opt.zero_grad()
     for p in params:
         p.requires_grad_(False)
-    return {"rank": rank, "alpha": alpha}
+    st = opt.state_dict()["state"]
+    return {"rank": rank, "alpha": alpha, "opt_state": opt.state_dict(), "grad_norms": first_grad,
+            "step": int(next(iter(st.values()))["step"]) if st else 0}
 
 
 @torch.no_grad()
@@ -119,18 +128,21 @@ class Examples:
         self.path = os.path.join(self.dir, "examples.jsonl")
         self._lock = threading.Lock()
 
-    def add(self, prompt: str, completion: str, reward: float, source: str = "") -> str:
-        row = {"id": uuid.uuid4().hex[:10], "prompt": prompt, "completion": completion, "reward": reward,
-               "source": source, "used_in": None, "ts": time.time()}
+    def add(self, prompt: str, completion: str, reward: float, source: str = "", role: str = "R") -> str:
+        row = {"id": uuid.uuid4().hex[:10], "role": role, "prompt": prompt, "completion": completion,
+               "reward": reward, "source": source, "used_in": None, "ts": time.time()}
         with self._lock, open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
         return row["id"]
 
-    def all(self):
+    def all(self, role: str | None = None):
         if not os.path.exists(self.path):
             return []
         with open(self.path, encoding="utf-8") as f:
-            return [json.loads(x) for x in f if x.strip()]
+            rows = [json.loads(x) for x in f if x.strip()]
+        for r in rows:
+            r.setdefault("role", "R")
+        return [r for r in rows if role is None or r["role"] == role]
 
     def mark_used(self, ids, version):
         rows = self.all()
@@ -145,10 +157,12 @@ class Examples:
 
 
 class Registry:
-    def __init__(self, root: str, persona: str) -> None:
+    """Versioned adapters of one persona's one role (a lesson for R never touches L's or B's weights)."""
+
+    def __init__(self, root: str, persona: str, role: str | None = None) -> None:
         if not persona:
             raise ValueError("an adapter belongs to a persona")
-        self.dir = os.path.join(root, persona)
+        self.dir = os.path.join(root, persona, role) if role else os.path.join(root, persona)
         os.makedirs(self.dir, exist_ok=True)
 
     def _read(self, name):
@@ -164,12 +178,29 @@ class Registry:
     def current(self):
         return (self._read("current.json") or {}).get("version")
 
-    def save(self, model, meta, status):
+    @staticmethod
+    def _sha(path):
+        import hashlib
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()
+
+    def save(self, model, meta, status, opt_state=None):
+        """A durable checkpoint: adapter, optimizer state, training step, integrity hash."""
         v = f"v{len([d for d in os.listdir(self.dir) if d.startswith('v') and os.path.isdir(os.path.join(self.dir, d))]) + 1:04d}"
         os.makedirs(os.path.join(self.dir, v))
-        torch.save(state(model), os.path.join(self.dir, v, "adapter.pt"))
-        json.dump({**meta, "status": status, "ts": time.time()}, open(os.path.join(self.dir, v, "meta.json"), "w"))
+        ap = os.path.join(self.dir, v, "adapter.pt")
+        torch.save(state(model), ap)
+        if opt_state is not None:
+            torch.save(opt_state, os.path.join(self.dir, v, "optimizer.pt"))
+        json.dump({**meta, "status": status, "ts": time.time(), "sha256": self._sha(ap),
+                   "has_optimizer": opt_state is not None}, open(os.path.join(self.dir, v, "meta.json"), "w"))
         return v
+
+    def meta(self, v):
+        return json.load(open(os.path.join(self.dir, v, "meta.json")))
+
+    def load_optimizer(self):
+        p = os.path.join(self.dir, self.current, "optimizer.pt") if self.current else None
+        return torch.load(p, weights_only=True) if p and os.path.exists(p) else None
 
     def promote(self, v):
         hist = self._read("history.json") or []
@@ -190,7 +221,10 @@ class Registry:
         if not v:
             return None
         meta = json.load(open(os.path.join(self.dir, v, "meta.json")))
-        return torch.load(os.path.join(self.dir, v, "adapter.pt"), weights_only=True), meta
+        ap = os.path.join(self.dir, v, "adapter.pt")
+        if meta.get("sha256") and self._sha(ap) != meta["sha256"]:
+            raise RuntimeError(f"checkpoint {v} failed its integrity check")
+        return torch.load(ap, weights_only=True), meta
 
     def apply_to_shadow(self, model):
         detach(model)
@@ -200,81 +234,82 @@ class Registry:
         return self.current
 
 
-class LiveWeights:
-    """The serving model. The frozen baseline of every adapted weight is kept; a version is written in place
-    (same tensors, so captured graphs stay valid) as baseline + scale * B @ A, under one lock."""
-
-    def __init__(self, model, lock=None) -> None:
-        self.model, self.lock = model, lock or contextlib.nullcontext()
-        self.base = {}
-        for li, layer in enumerate(model.model.layers):
-            for name in TARGETS:
-                w = getattr(layer.self_attn, name).weight
-                self.base[(li, name)] = w.detach().clone()
-
-    @torch.no_grad()
-    def write(self, st, meta):
-        scale = meta["alpha"] / meta["rank"] if meta else 0.0
-        shadow_order = [(li, name) for li in range(len(self.model.model.layers)) for name in TARGETS]
-        with self.lock:
-            for i, key in enumerate(shadow_order):
-                w = getattr(self.model.model.layers[key[0]].self_attn, key[1]).weight
-                if st is None:
-                    w.copy_(self.base[key])
-                else:
-                    a, b = st[str(i)]
-                    w.copy_(self.base[key] + scale * (b @ a).to(w.dtype))
-
-
 class Learner:
-    def __init__(self, live_model, shadow_model, tok, root, *, lock=None, steps=2, lr=3e-4, tolerance=0.05,
-                 probes=6) -> None:
-        self.live, self.shadow, self.tok, self.root = LiveWeights(live_model, lock), shadow_model, tok, root
+    """Per-turn learning for every lobe (L, B, R), one adapter lineage per (persona, role), behind the gate.
+
+    ``install(persona, role, state, meta)`` puts a promoted adapter live for that persona's role only (the
+    serving attention's per-row adapter banks, in-place and under the session lock); with ``state`` None it clears.
+    Training runs on a shadow model that shares the frozen base tensors.
+    """
+    ROLES = ("L", "B", "R")
+
+    def __init__(self, shadow_model, tok, root, *, install=None, steps=2, lr=3e-4, tolerance=0.05, probes=6) -> None:
+        self.shadow, self.tok, self.root, self.install = shadow_model, tok, root, install
         self.steps, self.lr, self.tol, self.nprobes = steps, lr, tolerance, probes
         self.log = []
 
-    def add_example(self, persona, prompt, completion, reward, source=""):
-        return Examples(self.root, persona).add(prompt, completion, reward, source)
+    def add_example(self, persona, prompt, completion, reward, source="", role="R"):
+        return Examples(self.root, persona).add(prompt, completion, reward, source, role)
+
+    def restore(self, persona):
+        """Reinstall each role's last accepted adapter for this persona (restart, scale-to-zero)."""
+        out = []
+        for role in self.ROLES:
+            got = Registry(self.root, persona, role).load()
+            if got:
+                self.install(persona, role, got[0], got[1])
+                out.append(role)
+        return out
 
     def after_turn(self, persona):
         ex = Examples(self.root, persona)
-        rows = ex.all()
-        new = [e for e in rows if e["used_in"] is None and e["reward"] != 0]
-        if not new:
+        roles = [r for r in self.ROLES if any(e["used_in"] is None and e["reward"] != 0 for e in ex.all(r))]
+        if not roles:
             return None
+        return {"persona": persona, "roles": {r: self._learn_role(persona, r) for r in roles}}
+
+    def _learn_role(self, persona, role):
+        ex = Examples(self.root, persona)
+        rows = ex.all(role)
+        new = [e for e in rows if e["used_in"] is None and e["reward"] != 0]
         old = [e for e in rows if e["used_in"] and e["reward"] != 0][-self.nprobes:]
+        baseline = sum(e["reward"] for e in old) / len(old) if old else 0.0
         good, bad = [e for e in old if e["reward"] > 0], [e for e in old if e["reward"] < 0]
-        reg, m, tok = Registry(self.root, persona), self.shadow, self.tok
+        reg, m, tok = Registry(self.root, persona, role), self.shadow, self.tok
         reg.apply_to_shadow(m)
         before = evaluate(m, tok, good, bad, GENERAL_TEXT)
         with torch.no_grad():
             own0 = {e["id"]: float(_logp(m, tok, e["prompt"], e["completion"])) for e in new}
-        info = train(m, tok, new, steps=self.steps, lr=self.lr)
+        prev = reg.current
+        step0 = reg.meta(prev).get("step", 0) if prev else 0
+        info = train(m, tok, new, steps=self.steps, lr=self.lr, baseline=baseline, opt_state=reg.load_optimizer())
         after = evaluate(m, tok, good, bad, GENERAL_TEXT)
+        sign = lambda e: 1 if e["reward"] - baseline > 0 else -1
         with torch.no_grad():
-            own_ok = all((float(_logp(m, tok, e["prompt"], e["completion"])) - own0[e["id"]]) * (1 if e["reward"] > 0 else -1) > 0
-                         for e in new)
+            own_ok = all((float(_logp(m, tok, e["prompt"], e["completion"])) - own0[e["id"]]) * sign(e) > 0 for e in new)
         gap_ok = not (good and bad) or (after["good"] - after["bad"]) >= (before["good"] - before["bad"]) - 0.05
         gen_ok = after["general"] >= before["general"] - self.tol * abs(before["general"])
         promoted = own_ok and gap_ok and gen_ok
-        v = reg.save(m, {**info, "before": before, "after": after, "own_ok": own_ok, "gap_ok": gap_ok,
-                         "general_ok": gen_ok, "examples": len(new)}, "promoted" if promoted else "rejected")
+        v = reg.save(m, {"role": role, "rank": info["rank"], "alpha": info["alpha"], "before": before, "after": after,
+                         "own_ok": own_ok, "gap_ok": gap_ok, "general_ok": gen_ok, "examples": len(new),
+                         "baseline": baseline, "step": step0 + info["step"], "grad_norms": info["grad_norms"]},
+                     "promoted" if promoted else "rejected", opt_state=info["opt_state"])
         if promoted:
             reg.promote(v)
         ex.mark_used([e["id"] for e in new], v)
         reg.apply_to_shadow(m)
         if promoted:
             got = reg.load()
-            self.live.write(got[0], got[1])
-        out = {"persona": persona, "version": v, "promoted": promoted, "own_ok": own_ok, "gap_ok": gap_ok,
-               "general_ok": gen_ok}
+            self.install(persona, role, got[0], got[1])
+        out = {"persona": persona, "role": role, "version": v, "promoted": promoted, "own_ok": own_ok,
+               "gap_ok": gap_ok, "general_ok": gen_ok, "step": step0 + info["step"]}
         self.log.append(out)
         return out
 
-    def rollback(self, persona):
-        reg = Registry(self.root, persona)
+    def rollback(self, persona, role):
+        reg = Registry(self.root, persona, role)
         reg.rollback()
         got = reg.load()
-        self.live.write(got[0] if got else None, got[1] if got else None)
+        self.install(persona, role, got[0] if got else None, got[1] if got else None)
         reg.apply_to_shadow(self.shadow)
         return reg.current

@@ -74,3 +74,18 @@ size limits (harness settings, no code change).
 2. Size context and hand caps for Cursor requests.
 3. Import from MISSING.md in the owner's order, adapted to this design. The product needs the host
    application and accounts first.
+
+## Learning for every lobe (Learning and Weight Updates spec, docs/manual)
+- Role adapters: `SharedAttention` holds fixed per-row adapter banks (slot 0 = none); a hand uses the adapter of its
+  (persona, lobe). Updates are in-place copies under the session lock, so captured graphs stay valid. The old
+  process-wide weight merge (`LiveWeights`) is removed.
+- `Learner` trains one lineage per (persona, role) for L, B and R: policy loss -advantage x log p (advantage = reward -
+  the role's recent average), per-role gate, install for that persona's role only, checkpoints with optimizer state,
+  step and sha256, `restore` after restart. C's scores of L, B and each big R each become a lesson for their own role.
+- Run (CPU): tests/test_role_adapters.py 4 passed (adapter reaches only its persona and lobe; two personas hold
+  different adapters at once; clearing restores baseline; base weights unchanged); tests/test_learning.py per-role gate
+  passed on the real Qwen3-0.6B (L, B, R all promoted, poisoned R refused, reload identical, step continues);
+  full suite 151 passed + the one Recorder test updated and rerun passing. CUDA-graph/Triton paths not run (no GPU).
+- Not built from the spec: communication loss and gradient-ownership tests, C trained on external ground truth,
+  unseen-task proofs, separate loss coefficients, off-worker durable checkpoint storage, learner not switched on in
+  server.py (needs the trainer on the GPU host; requires your approval for GPU spend).

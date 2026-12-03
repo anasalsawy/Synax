@@ -123,6 +123,8 @@ class HogwildSession:
             n_lanes=self.n_lanes, lane_cap=self.lane_cap,
         )
         self._st.mode = "hands"
+        like0 = next(self.hf.shared.parameters())
+        self._st.alloc_lora(like0.device, like0.dtype)  # role adapters: fixed banks, in every mode
         if self.use_cuda_graph:
             # Preallocates buffers in the fixed static layout GraphDecoder
             # needs (same kv() buffers "hands"-mode prompt-fill writes into

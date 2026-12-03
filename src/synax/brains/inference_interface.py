@@ -155,6 +155,9 @@ class PersonaInferenceInterface:
         # C scores each allocation: L's B lanes, each B lane's big Rs, each big R's workers.
         self.score_log = score_log or ScoreLog(_os.environ.get("PERSONA_SCORE_LOG") or None)
         self.learner = learner  # brains/learning.Learner: every scored turn is a lesson, behind the gate
+        self._restored: set = set()
+        if learner is not None and learner.install is None:
+            learner.install = self._install_adapter
         self.c_scoring = _os.environ.get("PERSONA_C_SCORING", "1") != "0"
         self.score_budget = int(_os.environ.get("PERSONA_SCORE_BUDGET", 200))
         self._feedback: "dict[tuple[Any, str], str]" = {}  # (persona, "L" or a B lane) -> C's last view
@@ -478,13 +481,25 @@ class PersonaInferenceInterface:
         while self._background:
             await asyncio.wait(set(self._background))
 
-    def _lesson(self, persona_id, r, score: float, why: str) -> None:
-        """The big R's own words, scored by C, are this turn's training example (reward -1..1 from the score)."""
-        words = "".join(x for x in r.pieces.get("big", []) if INJECTED not in x).strip()
-        if not words:
+    def _install_adapter(self, persona_id, role, st, meta) -> None:
+        """One persona's role adapter goes live (or is cleared) in the serving attention, under the session lock."""
+        session = self._session
+        attn = session._ensure_started()
+        with session._lock:
+            attn.set_lora(persona_id, role, st, meta)
+
+    def _lesson(self, persona_id, r, score: float, why: str, *, role: str = "R", prompt: str = "",
+                words: str = "") -> None:
+        """A lobe's own words, scored by C for that lobe's own decisions, are this turn's training example for that
+        lobe's adapter (reward -1..1 from the score). A big R's words are its own pieces."""
+        if r is not None:
+            words = "".join(x for x in r.pieces.get("big", []) if INJECTED not in x).strip()
+            prompt = f"Big R assignment:\n{r.state.brief(per_result=300, total=1500)}\n\nBig R:\n"
+        if not words.strip():
             return
-        prompt = f"Big R assignment:\n{r.state.brief(per_result=300, total=1500)}\n\nBig R:\n"
-        self.learner.add_example(persona_id, prompt, words, (score - 0.5) * 2.0, source=f"{r.state.lane_key}: {why[:120]}")
+        lane = r.state.lane_key if r is not None else role
+        self.learner.add_example(persona_id, prompt, words.strip(), (score - 0.5) * 2.0,
+                                 source=f"{lane}: {why[:120]}", role=role)
         try:
             asyncio.get_running_loop().run_in_executor(None, self.learner.after_turn, persona_id)  # off the serving path
         except RuntimeError:
@@ -565,8 +580,13 @@ class PersonaInferenceInterface:
             if score is None:
                 self.ledger.record(persona_id, "gave no usable score", lane or lobe, conversation=conversation_key)
                 continue
-            if r is not None and self.learner is not None:
-                self._lesson(persona_id, r, score, why)
+            if self.learner is not None:
+                if r is not None:
+                    self._lesson(persona_id, r, score, why)
+                elif lobe in ("L", "B"):  # their own words, scored for their own decisions
+                    self._lesson(persona_id, None, score, why, role=lobe,
+                                 prompt=f"{lobe} on this request:\n{_clip_middle(request, 1200)}\n\n{lobe}:\n",
+                                 words=words("L" if lobe == "L" else lane))
             said = f"{score:.2f} out of 1. {why}"
             if r is None:
                 self._feedback[(persona_id, lane or lobe)] = said
@@ -697,6 +717,9 @@ class PersonaInferenceInterface:
         listening: list[tuple[tuple, Any]] = []
         pathways: list[asyncio.Task] = []
         inboxes: dict[str, asyncio.Queue] = {"B": asyncio.Queue()}  # who can still be told something
+        if self.learner is not None and persona_id not in self._restored:
+            self._restored.add(persona_id)
+            self.learner.restore(persona_id)  # what this persona's roles learned survives a restart
         work: dict[str, Any] = {"b_lanes": [], "tasks": [], "words": {}, "refused": 0,
                                 "could_execute": bool(exec_tools)}
         calls_out = 0
@@ -892,6 +915,7 @@ class PersonaInferenceInterface:
             nonlocal l_said
             if role == "L":
                 self._claiming.discard(l_hand)
+                work["words"].setdefault("L", []).append(piece)
                 post("L", piece)
                 # not tied to the reply's loop: a lane opens the moment L's block closes
                 for _, m in l_blocks.feed(piece):

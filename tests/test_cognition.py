@@ -803,8 +803,13 @@ async def test_c_scores_the_allocation_made_by_l_by_each_b_lane_and_by_each_big_
         def __init__(self):
             self.lessons, self.turns = [], 0
 
-        def add_example(self, persona, prompt, completion, reward, source=""):
-            self.lessons.append((persona, prompt, completion, reward))
+        install = None
+
+        def restore(self, persona):
+            return []
+
+        def add_example(self, persona, prompt, completion, reward, source="", role="R"):
+            self.lessons.append((persona, prompt, completion, reward, role))
 
         def after_turn(self, persona):
             self.turns += 1
@@ -812,10 +817,14 @@ async def test_c_scores_the_allocation_made_by_l_by_each_b_lane_and_by_each_big_
     try:
         await collect(it, text="My secret budget is 9000.", conversation_key="k")
         await idle(it)
-        # every scored big R is a lesson for that persona: its own words, reward from C's score (0.9 -> +0.8)
-        lessons = it.learner.lessons
-        assert len(lessons) == 1 and lessons[0][0] == 1 and abs(lessons[0][3] - 0.8) < 1e-9
-        assert "add the numbers" in lessons[0][1] and "<spawn>" in lessons[0][2] and it.learner.turns >= 1
+        # every scored lobe is a lesson for its own role: its own words, reward from C's score (0.9 -> +0.8)
+        by_role = {}
+        for l in it.learner.lessons:
+            by_role.setdefault(l[4], []).append(l)
+        assert len(by_role["R"]) == 1 and by_role["R"][0][0] == 1 and abs(by_role["R"][0][3] - 0.8) < 1e-9
+        assert "add the numbers" in by_role["R"][0][1] and "<spawn>" in by_role["R"][0][2] and it.learner.turns >= 1
+        assert {"L", "B"} <= set(by_role), "L and B are scored too, so each leaves a lesson for its own adapter"
+        assert abs(by_role["L"][0][3] - (0.2 - 0.5) * 2) < 1e-9 and all(l[0] == 1 and l[2].strip() for l in it.learner.lessons)
         rows = {(r["lobe"], r["lane"]): r for r in it.score_log.rows(1)}
         assert rows[("L", "")]["score"] == 0.2 and rows[("L", "")]["measured"]["b_lanes"] == 1
         assert rows[("B", "B")]["score"] == 0.4 and rows[("B", "B:names")]["score"] == 0.6

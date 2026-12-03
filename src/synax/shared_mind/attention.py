@@ -162,6 +162,7 @@ class SharedAttention:
             self.buf[attn.layer_idx] = (torch.zeros(shape, device=device, dtype=dtype),
                                         torch.zeros(shape, device=device, dtype=dtype))
         like = self.buf[self.layers[0].layer_idx][0]
+        self.alloc_lora(device, dtype)
         self.cos_sin(self.total, like)
         self.names = list(self.region)
         self.static = {}
@@ -172,11 +173,63 @@ class SharedAttention:
         self.segattn = HAVE_TRITON and device.type == "cuda" and _os.environ.get("PERSONA_SEGATTN", "1") != "0"
         self.seg_start = torch.tensor([self.region[nm][0] for nm in self.names], dtype=torch.int32, device=device)
 
+    # ---- role adapters (one LoRA per persona and lobe, selected per row) -----------------------------
+    LORA_SLOTS, LORA_RANK, LORA_ALPHA = 16, 4, 8.0
+
+    def alloc_lora(self, device, dtype):
+        """Fixed banks (slot 0 is all zeros = no adapter) so graphs capture them and updates are in-place copies."""
+        if getattr(self, "lora_bank", None):
+            return
+        S, r = self.LORA_SLOTS + 1, self.LORA_RANK
+        self.lora_bank, self.lora_slot_of, self.lora_scale = {}, {}, self.LORA_ALPHA / r
+        for attn in self.layers:
+            qi, qo, vo = attn.q_proj.in_features, attn.q_proj.out_features, attn.v_proj.out_features
+            z = lambda *sh: torch.zeros(*sh, device=device, dtype=dtype)
+            self.lora_bank[attn.layer_idx] = {"q": (z(S, r, qi), z(S, qo, r)), "v": (z(S, r, qi), z(S, vo, r))}
+
+    def set_lora(self, persona, lobe, st, meta=None):
+        """Install (or clear, st=None) the adapter of one persona's lobe: in-place, so a step sees the old version
+        or the new one. Hands of other personas and other lobes keep slot 0 or their own slot."""
+        key = (persona, lobe)
+        if st is None:
+            slot = self.lora_slot_of.pop(key, None)
+            targets = [slot] if slot else []
+        else:
+            if meta["rank"] != self.LORA_RANK or abs(meta["alpha"] / meta["rank"] - self.lora_scale) > 1e-9:
+                raise ValueError("adapter rank/alpha does not match the bank")
+            if key not in self.lora_slot_of:
+                used = set(self.lora_slot_of.values())
+                free = [i for i in range(1, self.LORA_SLOTS + 1) if i not in used]
+                if not free:
+                    raise RuntimeError("no free adapter slot")
+                self.lora_slot_of[key] = free[0]
+            targets = [self.lora_slot_of[key]]
+        with torch.no_grad():
+            for slot in targets:
+                for attn in self.layers:
+                    for j, w in enumerate(("q", "v")):
+                        a_bank, b_bank = self.lora_bank[attn.layer_idx][w]
+                        if st is None:
+                            a_bank[slot].zero_(), b_bank[slot].zero_()
+                        else:
+                            a, b = st[str(attn.layer_idx * 2 + j)]
+                            a_bank[slot].copy_(a), b_bank[slot].copy_(b)
+
+    def hand_slot(self, h) -> int:
+        task, lobe = self.tasks[h], self.lobes[h]
+        persona = task[0] if isinstance(task, tuple) else None
+        return self.lora_slot_of.get((persona, lobe), 0) if persona is not None else 0
+
+    def lora_rows(self, B, device):
+        hands = (self.active or list(range(B)))[:B]
+        return torch.tensor([self.hand_slot(h) for h in hands], dtype=torch.long, device=device)
+
     def static_rows(self, B):
         if B not in self.static:
             dev = self.buf[self.layers[0].layer_idx][0].device
             self.static[B] = dict(
                 write=torch.zeros(B, dtype=torch.long, device=dev),
+                lora=torch.zeros(B, dtype=torch.long, device=dev),
                 ssrc=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
                 sdst=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
                 sdel=torch.zeros(B * SLOTS * MAX_SENDERS, dtype=torch.long, device=dev),
@@ -200,6 +253,7 @@ class SharedAttention:
         for b, h in enumerate(hands):
             for i, (a, d, dl) in enumerate(self.slot_writes(h)):
                 ssrc[b * MS + i], sdst[b * MS + i], sdel[b * MS + i] = a, d, dl
+        bufs["lora"].copy_(torch.tensor([self.hand_slot(h) for h in hands], dtype=torch.long), non_blocking=True)
         bufs["ssrc"].copy_(ssrc, non_blocking=True)
         bufs["sdst"].copy_(sdst, non_blocking=True)
         bufs["sdel"].copy_(sdel, non_blocking=True)
@@ -542,19 +596,30 @@ class SharedAttention:
         self.length[common_name] += n
 
 
+def _lora_delta(self, st, x, which):
+    """This row's own role adapter (slot 0 = none): scale * (x A^T) B^T, per row, fixed shapes (graph-safe)."""
+    bank = getattr(st, "lora_bank", None)
+    if not bank or self.layer_idx not in bank:
+        return 0
+    a, b = bank[self.layer_idx][which]
+    rows = st.static[x.shape[0]]["lora"] if st.mode == "static" else st.lora_rows(x.shape[0], x.device)
+    return st.lora_scale * torch.bmm(torch.bmm(x, a[rows].transpose(1, 2).to(x.dtype)), b[rows].transpose(1, 2).to(x.dtype))
+
+
 def _shared_forward(self, hidden_states, position_embeddings=None, attention_mask=None,
                     past_key_values=None, **kwargs):
     st: SharedAttention = self._shared
     B, T, _ = hidden_states.shape
     hd = self.head_dim
+    qp = self.q_proj(hidden_states) + _lora_delta(self, st, hidden_states, "q")
     if self._gated:  # Qwen3.5/3.8 output gate
-        q, gate = torch.chunk(self.q_proj(hidden_states).view(B, T, -1, hd * 2), 2, dim=-1)
+        q, gate = torch.chunk(qp.view(B, T, -1, hd * 2), 2, dim=-1)
         gate = gate.reshape(B, T, -1)
     else:  # dense Qwen3
-        q, gate = self.q_proj(hidden_states), None
+        q, gate = qp, None
     q = self.q_norm(q.reshape(B, T, -1, hd)).transpose(1, 2)               # [B, H, T, D]
     k = self.k_norm(self.k_proj(hidden_states).view(B, T, -1, hd)).transpose(1, 2)
-    v = self.v_proj(hidden_states).view(B, T, -1, hd).transpose(1, 2)        # [B, Hkv, T, D]
+    v = (self.v_proj(hidden_states) + _lora_delta(self, st, hidden_states, "v")).view(B, T, -1, hd).transpose(1, 2)
     k_buf, v_buf = st.kv(self, k)
     if st.mode == "static":
         return _static_attend(self, st, q, k, v, k_buf, v_buf, gate, B)
