@@ -137,10 +137,7 @@ class Scripted(HogwildScheduler):
             context = bytes(i for i in self.shared.pop(name, []) + ids[0].tolist() if i < 256).decode(errors="replace")
             role = name.rsplit(".", 1)[-1]
             self.seen.setdefault(name, []).append(context)
-            words = self.script(role, context)
-            if HOLD["on"] and role == "L" and "execution side, which can use" in context and "<needs_result" not in words:
-                words += "<needs_result/>"  # these scripts exercise the call protocol: this L needs the result to answer
-            self.live[name] = iter(list(words.encode()) + [EOS])
+            self.live[name] = iter(list(self.script(role, context).encode()) + [EOS])
         token = next(self.live[name])
         if token == EOS:
             del self.live[name]
@@ -149,9 +146,6 @@ class Scripted(HogwildScheduler):
 
 def worker(role):
     return bool(re.fullmatch(r"r\d+", role))
-
-
-HOLD = {"on": True}  # scripted L's say they need the result (the call protocol tests); one test turns it off
 
 
 def executes(role):
@@ -956,31 +950,31 @@ async def test_pause_resume_and_stop_work_on_lanes_led_by_a_big_r(tmp_path):
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(240)
-async def test_the_reply_ends_with_L_while_execution_goes_on_and_its_call_comes_with_the_next_request():
-    """Lifecycle law: finishing L's speech does not end B/R work, even with tools offered. (Scripted words.)"""
-    HOLD["on"] = False
-    try:
-        def script(role, context):
-            if role == "L":
-                return "Fine."
-            if role == "B" and "execution side can" in context and "Lane record" not in context:
-                return assign("late", "read alpha")
-            if executes(role):
-                return "thinking it over... " * 12 + call("read", path="alpha")
-            return "ok"
+async def test_the_reply_carries_the_calls_the_work_asked_for_and_the_results_go_back_to_the_same_lane():
+    """Host contract (scripted words): L speaks at once; the HTTP reply carries every call the work handed out by this
+    request asked for (nothing waits for an unrelated message); the host's tool results reach the same lane and L answers."""
+    def script(role, context):
+        if role == "L":
+            return "Fine." if "RECEIPT" not in context else "Done."
+        if role == "B" and "execution side can" in context and "Lane record" not in context:
+            return assign("work", "read alpha then beta")
+        if executes(role):
+            return "Both read." if "RECEIPT" in context else call("read", path="alpha") + call("read", path="beta")
+        return "ok"
 
-        it = await start(script)
-        try:
-            async with client(it) as http:
-                body = {"messages": [{"role": "user", "content": "go"}], "tools": [tool("read")], "max_tokens": 50}
-                first = (await http.post("/v1/chat/completions", json=body)).json()["choices"][0]
-                assert first["message"]["content"] == "Fine." and "tool_calls" not in first["message"]
-                assert it._session.live_hands()          # execution is still working after the reply was delivered
-                await idle(it)
-                second = (await http.post("/v1/chat/completions", json=body)).json()["choices"][0]
-                calls = second["message"].get("tool_calls") or []
-                assert [json.loads(c["function"]["arguments"]) for c in calls] == [{"path": "alpha"}]
-        finally:
-            await it.shutdown()
+    it = await start(script)
+    try:
+        async with client(it) as http:
+            body = {"messages": [{"role": "user", "content": "go"}], "tools": [tool("read")], "max_tokens": 50}
+            first = (await http.post("/v1/chat/completions", json=body)).json()["choices"][0]
+            calls = first["message"].get("tool_calls") or []
+            assert first["message"]["content"] == "Fine." and first["finish_reason"] == "tool_calls"
+            assert sorted(json.loads(c["function"]["arguments"])["path"] for c in calls) == ["alpha", "beta"]
+            await idle(it)
+            body2 = {"messages": [{"role": "user", "content": "go"}, first["message"]]
+                     + [{"role": "tool", "tool_call_id": c["id"], "content": "RECEIPT-" + str(i)} for i, c in enumerate(calls)],
+                     "tools": [tool("read")], "max_tokens": 50}
+            second = (await http.post("/v1/chat/completions", json=body2)).json()["choices"][0]
+            assert second["message"]["content"] == "Done." and second["finish_reason"] == "stop"
     finally:
-        HOLD["on"] = True
+        await it.shutdown()

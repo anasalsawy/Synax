@@ -988,6 +988,8 @@ class PersonaInferenceInterface:
         task.add_done_callback(lambda _: b_is_done())
 
         out_q: asyncio.Queue = asyncio.Queue()
+        decided = {"on": False}   # B has said whether tool work is needed (an assignment, or its strategy ended)
+        called: set = set()       # rounds of this reply that have asked for their first call
         reply = {"attached": True}
         fin: dict[str, Any] = {}
 
@@ -1009,14 +1011,27 @@ class PersonaInferenceInterface:
             speech_finished = False
             over_sent = False
 
+            def carrying() -> bool:
+                """Is something the host must execute still on its way to this reply? B has not yet decided whether
+                tool work is needed, or work it gave out (an execution round, a B lane still deciding) has not yet
+                produced its calls. B's remaining thinking, C, memory and learning are never waited for."""
+                if not exec_tools:
+                    return False
+                if call_required and not calls_out and "strategy" in pending:
+                    return True
+                if not decided["on"] and "strategy" in pending:
+                    return True
+                # work this request gave out (execution rounds, B lanes still deciding what to hand out) is carried by
+                # this reply: the host executes it and returns the results through the normal tool-result request
+                return any(label.startswith("dim") or " round " in label for label in pending)
+
             def maybe_over() -> None:
                 nonlocal over_sent
-                if speech_finished and not over_sent and l_seen >= l_posted[0]:
+                if speech_finished and not over_sent and l_seen >= l_posted[0] and not carrying():
                     over_sent = True  # every word L wrote has been spoken: the reply may end; the work goes on
                     text = speech.flush()
                     if text and spoken < l_budget:
                         emit(type="token", text=text)
-                    reply["hold"] = call_required or "<needs_result" in "".join(work["words"].get("L", []))
                     out_q.put_nowait(SPEECH_OVER)
             speech = SpeechFilter()
             spoken = 0
@@ -1062,11 +1077,14 @@ class PersonaInferenceInterface:
                             emit(type="token", text=text)
                     elif kind == "assign":
                         owner, name, body = value
+                        decided["on"] = True
                         assignment = parse_assignment(body)
                         if assignment is not None:
                             await give(owner, name, assignment)
                     elif kind == "call":
                         state, raw = value
+                        if state.round is not None:
+                            called.add(state.round)
                         admitted = gate.admit(raw)
                         if admitted is None:
                             shared = gate.duplicate_of
@@ -1097,6 +1115,8 @@ class PersonaInferenceInterface:
                                              tool_arguments=arguments)
                     elif kind == "finished":
                         pending.discard(value)
+                        if value == "strategy":
+                            decided["on"] = True
                         if value == "speech":
                             speech_finished = True
                     elif kind == "failed":
@@ -1144,18 +1164,11 @@ class PersonaInferenceInterface:
         live.add(coordinator)
         coordinator.add_done_callback(live.discard)
         coordinator.add_done_callback(lambda _: out_q.put_nowait(None))
-        over = False
         try:
             while True:
                 ev = await out_q.get()
-                if ev is None:
-                    break
-                if ev is SPEECH_OVER:
-                    over = True
-                    # the reply ends here, unless L said it cannot answer without a result and none has come yet
-                    if not (reply.get("hold") and exec_tools and not calls_out):
-                        break
-                    continue
+                if ev is None or ev is SPEECH_OVER:
+                    break  # the HTTP reply is complete; the cognitive session is not
                 yield ev
         finally:
             reply["attached"] = False  # the reader leaves; B, R, C and the rest are not stopped by that

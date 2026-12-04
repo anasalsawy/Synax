@@ -170,7 +170,7 @@ async def test_a_many_turn_tool_session_over_the_chat_route(environment):
             if f"RECEIPT-{number}" in context:
                 return "done"
             return call("read", path=f"file-{number}")
-        return f"turn {number}<needs_result/>" if role == "L" else "ok"
+        return f"turn {number}" if role == "L" else "ok"
 
     server, it, http = await serve(environment, script)
     messages = []
