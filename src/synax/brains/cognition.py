@@ -96,7 +96,7 @@ class SpeechFilter:
     the start of such a block."""
 
     _TAGS = (("<tool_call>", "</tool_call>"), ("<assign", "</assign>"),
-             ("<b_lane", "</b_lane>"), ("<spawn>", "</spawn>"))
+             ("<b_lane", "</b_lane>"), ("<spawn>", "</spawn>"), ("<needs_result", "/>"))
 
     def __init__(self) -> None:
         self._buf = ""
@@ -433,7 +433,9 @@ def l_execution_note(tools: list[dict] | None) -> str:
         "\n\nYou do not call tools. Acting is done by your execution side, which can use: "
         + ", ".join(sorted(tool_names(tools)))
         + ". Speak of that work as yours, and say something was done only when a result in front of you "
-        "shows it."
+        "shows it. Your reply ends when you finish speaking; the work goes on without you. Only if you cannot "
+        "answer correctly until execution has done or fetched something, write <needs_result/> (the person never "
+        "sees it) and the reply will carry that call."
     )
 
 

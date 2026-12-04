@@ -137,7 +137,10 @@ class Scripted(HogwildScheduler):
             context = bytes(i for i in self.shared.pop(name, []) + ids[0].tolist() if i < 256).decode(errors="replace")
             role = name.rsplit(".", 1)[-1]
             self.seen.setdefault(name, []).append(context)
-            self.live[name] = iter(list(self.script(role, context).encode()) + [EOS])
+            words = self.script(role, context)
+            if HOLD["on"] and role == "L" and "execution side, which can use" in context and "<needs_result" not in words:
+                words += "<needs_result/>"  # these scripts exercise the call protocol: this L needs the result to answer
+            self.live[name] = iter(list(words.encode()) + [EOS])
         token = next(self.live[name])
         if token == EOS:
             del self.live[name]
@@ -146,6 +149,9 @@ class Scripted(HogwildScheduler):
 
 def worker(role):
     return bool(re.fullmatch(r"r\d+", role))
+
+
+HOLD = {"on": True}  # scripted L's say they need the result (the call protocol tests); one test turns it off
 
 
 def executes(role):
@@ -946,3 +952,35 @@ async def test_pause_resume_and_stop_work_on_lanes_led_by_a_big_r(tmp_path):
         assert (1, "R2") not in it._exec_lanes and (1, issued) not in it._call_lane
     finally:
         await it.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(240)
+async def test_the_reply_ends_with_L_while_execution_goes_on_and_its_call_comes_with_the_next_request():
+    """Lifecycle law: finishing L's speech does not end B/R work, even with tools offered. (Scripted words.)"""
+    HOLD["on"] = False
+    try:
+        def script(role, context):
+            if role == "L":
+                return "Fine."
+            if role == "B" and "execution side can" in context and "Lane record" not in context:
+                return assign("late", "read alpha")
+            if executes(role):
+                return "thinking it over... " * 12 + call("read", path="alpha")
+            return "ok"
+
+        it = await start(script)
+        try:
+            async with client(it) as http:
+                body = {"messages": [{"role": "user", "content": "go"}], "tools": [tool("read")], "max_tokens": 50}
+                first = (await http.post("/v1/chat/completions", json=body)).json()["choices"][0]
+                assert first["message"]["content"] == "Fine." and "tool_calls" not in first["message"]
+                assert it._session.live_hands()          # execution is still working after the reply was delivered
+                await idle(it)
+                second = (await http.post("/v1/chat/completions", json=body)).json()["choices"][0]
+                calls = second["message"].get("tool_calls") or []
+                assert [json.loads(c["function"]["arguments"]) for c in calls] == [{"path": "alpha"}]
+        finally:
+            await it.shutdown()
+    finally:
+        HOLD["on"] = True

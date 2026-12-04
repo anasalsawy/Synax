@@ -89,3 +89,14 @@ size limits (harness settings, no code change).
 - Not built from the spec: communication loss and gradient-ownership tests, C trained on external ground truth,
   unseen-task proofs, separate loss coefficients, off-worker durable checkpoint storage, learner not switched on in
   server.py (needs the trainer on the GPU host; requires your approval for GPU spend).
+
+## Independent lifecycles (aligned with Synx 4bbd0d2)
+- `InferenceInterface.stream` is now a reader of a background coordinator: the reply ends when L has spoken every word,
+  with or without tools. B, R, r, C keep going; a call issued after the reply is held (`_outbox`) and comes with the
+  next request. A client disconnect no longer cancels the work. L holds the reply only if it writes `<needs_result/>`
+  or the caller set tool_choice=required (a stated dependency).
+- Not yet in synax: one standing L with task-routing tags (`<to_task>`, `<cancel_task>`), durable outbox across
+  restart, temporal memory, shared batched stepper. Scripted tests (test_cognition) mark L as needing the result where
+  they check the call protocol; they are mechanism tests, not natural behaviour.
+- Run: br_boundary 14, brain_mind 6, cognition 25, global_sharing 1, learning 1, neural_routes 97, role_adapters 4,
+  server 5 (each file separately).

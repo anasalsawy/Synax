@@ -176,17 +176,8 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
 
         cancel_event = asyncio.Event()
 
-        async def watch_disconnect():
-            # Real cancellation: the moment the client goes away, stop
-            # decoding for them instead of burning GPU time on a stream
-            # nobody is reading.
-            while not cancel_event.is_set():
-                if await request.is_disconnected():
-                    cancel_event.set()
-                    return
-                await asyncio.sleep(0.2)
-
-        watcher = asyncio.create_task(watch_disconnect())
+        # A client leaving ends the reader of this reply, not the mind's work: B, R and C keep going.
+        watcher = None
 
         if not stream:
             tool_calls: list[dict] = []
@@ -210,8 +201,7 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
                     elif ev.type == "done":
                         finish_reason = ev.finish_reason or "stop"
             finally:
-                cancel_event.set()
-                watcher.cancel()
+                pass
             _after("".join(text_parts))
 
             message: dict[str, Any] = {"role": "assistant", "content": "".join(text_parts) or None}
@@ -284,8 +274,7 @@ def register_openai_routes(api: FastAPI, get_interface, auth_dep, *, get_mind=No
                         }
                         yield f"data: {json.dumps(final)}\n\n"
             finally:
-                cancel_event.set()
-                watcher.cancel()
+                pass
             _after("".join(text_parts))
             yield "data: [DONE]\n\n"
 

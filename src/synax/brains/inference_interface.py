@@ -49,6 +49,9 @@ def _parse_verdict(text: str):
     return None if not m else m[-1].lower() == "yes"
 
 
+SPEECH_OVER = object()  # L has finished speaking (the reply may end; the work does not)
+
+
 @dataclass
 class InferenceEvent:
     type: str  # "token" | "tool_call" | "done"
@@ -136,6 +139,7 @@ class PersonaInferenceInterface:
         self._scheduler = HogwildScheduler(self._session, debounce_s=0.008, priority_names={"L"})
         self._scheduler.start()
         self._turn_counter = 0
+        self._outbox: dict[Any, list] = {}  # calls issued after their reply ended, owed to the next one
         self._lane_counters: dict[Any, int] = {}  # persona_id -> next lane number, for naming only
         # Per lane live in this process: {"task", "round", "pieces", "goal", ...};
         # task is None while paused.
@@ -631,9 +635,10 @@ class PersonaInferenceInterface:
         reaches the same R lane, running or not, and receipts for a lane's
         earlier calls (the request's trailing tool messages) go to exactly that
         lane. Nothing fixes how many of any of these there are: they wait for
-        hand slots, and ``spawn_guard`` only stops a runaway. When tools are
-        offered the response ends once L has spoken, the B lanes have finished
-        deciding and the R lanes given work here have finished their rounds.
+        hand slots, and ``spawn_guard`` only stops a runaway. The response ends
+        when L has finished speaking, with or without tools: B, C, R and r go
+        on (their own lifecycle); a call they issue afterwards is held and
+        comes with the next request.
 
         ``messages`` (the caller's chat, as real turns) is preferred over the
         flattened ``conversation``; every mind lobe's prompt starts with the
@@ -911,9 +916,12 @@ class PersonaInferenceInterface:
         b_blocks = BlockStream("assign", "b_lane")
         c_notices = LineNotices()
 
+        l_posted = [0]
+
         def on_token(role: str, piece: str, step: int) -> None:
             nonlocal l_said
             if role == "L":
+                l_posted[0] += 1
                 self._claiming.discard(l_hand)
                 work["words"].setdefault("L", []).append(piece)
                 post("L", piece)
@@ -979,121 +987,181 @@ class PersonaInferenceInterface:
         task.add_done_callback(lambda _: self._claiming.discard(l_hand))
         task.add_done_callback(lambda _: b_is_done())
 
-        speech = SpeechFilter()
-        spoken = 0
-        cancelled = False
-        loop_exited = False
-        forced = False
-        task_error: BaseException | None = None
+        out_q: asyncio.Queue = asyncio.Queue()
+        reply = {"attached": True}
+        fin: dict[str, Any] = {}
+
+        def emit(**kw: Any) -> None:
+            """To the reply still reading; once that reply is over, a call is kept for the person's next request
+            (the lane that issued it is not stopped)."""
+            ev = InferenceEvent(**kw)
+            if reply["attached"]:
+                out_q.put_nowait(ev)
+            elif ev.type == "tool_call":
+                self._outbox.setdefault(persona_id, []).append(ev)
+                self.ledger.record(persona_id, "held a call for the next reply", ev.tool_name or "",
+                                   detail=ev.tool_call_id or "", conversation=conversation_key)
+
+        async def coordinate() -> None:
+            """Everything the mind does with this request: it ends when the work ends, not when L stops speaking."""
+            nonlocal calls_out, assigned
+            l_seen = 0
+            speech_finished = False
+            over_sent = False
+
+            def maybe_over() -> None:
+                nonlocal over_sent
+                if speech_finished and not over_sent and l_seen >= l_posted[0]:
+                    over_sent = True  # every word L wrote has been spoken: the reply may end; the work goes on
+                    text = speech.flush()
+                    if text and spoken < l_budget:
+                        emit(type="token", text=text)
+                    reply["hold"] = call_required or "<needs_result" in "".join(work["words"].get("L", []))
+                    out_q.put_nowait(SPEECH_OVER)
+            speech = SpeechFilter()
+            spoken = 0
+            cancelled = False
+            loop_exited = False
+            forced = False
+            task_error: BaseException | None = None
+            try:
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        cancelled = True
+                        break
+                    if not pending and queue.empty():
+                        if call_required and not assigned and not calls_out and not forced:
+                            # The caller demands a call and B assigned nothing: the
+                            # person's own words are the assignment.
+                            forced = True
+                            asked = next((str(m.get("content") or "") for m in reversed(messages or [])
+                                          if m.get("role") == "user"), conversation)
+                            await give("B", "", Assignment(task=_clip_middle(asked, 4000)))
+                            continue
+                        break
+                    if task.done() and queue.empty():
+                        # The group ended; whatever it never reported finished is over
+                        # (surface its error instead of waiting forever).
+                        if not task.cancelled() and task.exception() is not None:
+                            task_error = task.exception()
+                            break
+                        pending.discard("speech")
+                        pending.discard("strategy")
+                        if not pending:
+                            continue
+                    maybe_over()
+                    try:
+                        kind, value = await asyncio.wait_for(queue.get(), 0.05)
+                    except asyncio.TimeoutError:
+                        continue  # poll tick: re-check cancellation and the group
+                    if kind == "L":
+                        l_seen += 1
+                        text = speech.feed(value)
+                        if text and spoken < l_budget:
+                            spoken += 1
+                            emit(type="token", text=text)
+                    elif kind == "assign":
+                        owner, name, body = value
+                        assignment = parse_assignment(body)
+                        if assignment is not None:
+                            await give(owner, name, assignment)
+                    elif kind == "call":
+                        state, raw = value
+                        admitted = gate.admit(raw)
+                        if admitted is None:
+                            shared = gate.duplicate_of
+                            if shared is not None and shared not in state.calls:
+                                # another lane already sent this very call: it
+                                # leaves once, and both lanes get its receipt
+                                state.calls[shared] = next(
+                                    s.calls[shared] for (p, _), s in self._exec_lanes.items()
+                                    if p == persona_id and shared in s.calls)
+                                self._call_lane.setdefault((persona_id, shared), []).append(state.lane_key)
+                                self.ledger.record(persona_id, "shares a call", state.lane_key, detail=shared,
+                                                   conversation=state.conversation_key)
+                                continue
+                            if state.round is not None:
+                                state.round.trace.calls_refused += 1
+                            self.ledger.record(persona_id, "call refused", state.lane_key,
+                                               detail=f"{gate.rejected[-1][0]}: {raw}", conversation=conversation_key)
+                            continue
+                        name, arguments = admitted
+                        call_id = f"call_{uuid.uuid4().hex[:24]}"
+                        state.calls[call_id] = (name, arguments)
+                        gate.issued(call_id)
+                        self._call_lane[(persona_id, call_id)] = [state.lane_key]
+                        self.ledger.record(persona_id, "issued a call", state.lane_key, detail=name,
+                                           conversation=state.conversation_key)
+                        calls_out += 1
+                        emit(type="tool_call", tool_call_id=call_id, tool_name=name,
+                                             tool_arguments=arguments)
+                    elif kind == "finished":
+                        pending.discard(value)
+                        if value == "speech":
+                            speech_finished = True
+                    elif kind == "failed":
+                        label, exc = value
+                        failures.append(f"{label}: {exc!r}")
+                        self.ledger.record(persona_id, "failed", label, detail=repr(exc),
+                                           conversation=conversation_key)
+                loop_exited = True
+            finally:
+                abandoned = cancelled or not loop_exited
+                for round in attached:
+                    if sink in round.sinks:
+                        round.sinks.remove(sink)
+                for key, listener in listening:
+                    held = self._notice_listeners.get(key, [])
+                    if listener in held:
+                        held.remove(listener)
+                    if not held:
+                        self._notice_listeners.pop(key, None)
+                if abandoned:
+                    # The consumer cancelled or went away: stop the group, its
+                    # thinking, and every R lane no other open reply is waiting on.
+                    # Their own cleanup frees the hands.
+                    task.cancel()
+                    for child in (*children, *pathways):
+                        child.cancel()
+                    for round in attached:
+                        if not round.sinks:
+                            round.cancel()
+                    if forwarding is not None:
+                        forwarding.cancel()
+                elif self.c_scoring and task_error is None:
+                    self._in_background(self._score_turn(
+                        persona_id, conversation_key, conversation, work, [task], list(attached), pathways),
+                        f"score-{name_prefix}")
+
+            fin.update(cancelled=cancelled, task_error=task_error)
+            out_q.put_nowait(None)
+
+        if exec_tools:  # calls issued after an earlier reply ended are owed to this one
+            for ev in self._outbox.pop(persona_id, []):
+                calls_out += 1
+                out_q.put_nowait(ev)
+        coordinator = asyncio.create_task(coordinate())
+        live.add(coordinator)
+        coordinator.add_done_callback(live.discard)
+        coordinator.add_done_callback(lambda _: out_q.put_nowait(None))
+        over = False
         try:
             while True:
-                if cancel_event is not None and cancel_event.is_set():
-                    cancelled = True
+                ev = await out_q.get()
+                if ev is None:
                     break
-                if not pending and queue.empty():
-                    if call_required and not assigned and not calls_out and not forced:
-                        # The caller demands a call and B assigned nothing: the
-                        # person's own words are the assignment.
-                        forced = True
-                        asked = next((str(m.get("content") or "") for m in reversed(messages or [])
-                                      if m.get("role") == "user"), conversation)
-                        await give("B", "", Assignment(task=_clip_middle(asked, 4000)))
-                        continue
-                    break
-                if task.done() and queue.empty():
-                    # The group ended; whatever it never reported finished is over
-                    # (surface its error instead of waiting forever).
-                    if not task.cancelled() and task.exception() is not None:
-                        task_error = task.exception()
+                if ev is SPEECH_OVER:
+                    over = True
+                    # the reply ends here, unless L said it cannot answer without a result and none has come yet
+                    if not (reply.get("hold") and exec_tools and not calls_out):
                         break
-                    pending.discard("speech")
-                    pending.discard("strategy")
-                    if not pending:
-                        continue
-                try:
-                    kind, value = await asyncio.wait_for(queue.get(), 0.05)
-                except asyncio.TimeoutError:
-                    continue  # poll tick: re-check cancellation and the group
-                if kind == "L":
-                    text = speech.feed(value)
-                    if text and spoken < l_budget:
-                        spoken += 1
-                        yield InferenceEvent(type="token", text=text)
-                elif kind == "assign":
-                    owner, name, body = value
-                    assignment = parse_assignment(body)
-                    if assignment is not None:
-                        await give(owner, name, assignment)
-                elif kind == "call":
-                    state, raw = value
-                    admitted = gate.admit(raw)
-                    if admitted is None:
-                        shared = gate.duplicate_of
-                        if shared is not None and shared not in state.calls:
-                            # another lane already sent this very call: it
-                            # leaves once, and both lanes get its receipt
-                            state.calls[shared] = next(
-                                s.calls[shared] for (p, _), s in self._exec_lanes.items()
-                                if p == persona_id and shared in s.calls)
-                            self._call_lane.setdefault((persona_id, shared), []).append(state.lane_key)
-                            self.ledger.record(persona_id, "shares a call", state.lane_key, detail=shared,
-                                               conversation=state.conversation_key)
-                            continue
-                        if state.round is not None:
-                            state.round.trace.calls_refused += 1
-                        self.ledger.record(persona_id, "call refused", state.lane_key,
-                                           detail=f"{gate.rejected[-1][0]}: {raw}", conversation=conversation_key)
-                        continue
-                    name, arguments = admitted
-                    call_id = f"call_{uuid.uuid4().hex[:24]}"
-                    state.calls[call_id] = (name, arguments)
-                    gate.issued(call_id)
-                    self._call_lane[(persona_id, call_id)] = [state.lane_key]
-                    self.ledger.record(persona_id, "issued a call", state.lane_key, detail=name,
-                                       conversation=state.conversation_key)
-                    calls_out += 1
-                    yield InferenceEvent(type="tool_call", tool_call_id=call_id, tool_name=name,
-                                         tool_arguments=arguments)
-                elif kind == "finished":
-                    pending.discard(value)
-                    if value == "speech":
-                        text = speech.flush()
-                        if text and spoken < l_budget:
-                            yield InferenceEvent(type="token", text=text)
-                elif kind == "failed":
-                    label, exc = value
-                    failures.append(f"{label}: {exc!r}")
-                    self.ledger.record(persona_id, "failed", label, detail=repr(exc),
-                                       conversation=conversation_key)
-            loop_exited = True
+                    continue
+                yield ev
         finally:
-            abandoned = cancelled or not loop_exited
-            for round in attached:
-                if sink in round.sinks:
-                    round.sinks.remove(sink)
-            for key, listener in listening:
-                held = self._notice_listeners.get(key, [])
-                if listener in held:
-                    held.remove(listener)
-                if not held:
-                    self._notice_listeners.pop(key, None)
-            if abandoned:
-                # The consumer cancelled or went away: stop the group, its
-                # thinking, and every R lane no other open reply is waiting on.
-                # Their own cleanup frees the hands.
-                task.cancel()
-                for child in (*children, *pathways):
-                    child.cancel()
-                for round in attached:
-                    if not round.sinks:
-                        round.cancel()
-                if forwarding is not None:
-                    forwarding.cancel()
-            elif self.c_scoring and task_error is None:
-                self._in_background(self._score_turn(
-                    persona_id, conversation_key, conversation, work, [task], list(attached), pathways),
-                    f"score-{name_prefix}")
-
+            reply["attached"] = False  # the reader leaves; B, R, C and the rest are not stopped by that
+        task_error, cancelled = fin.get("task_error"), fin.get("cancelled")
+        if task_error is None and coordinator.done() and not coordinator.cancelled():
+            task_error = coordinator.exception()  # the work failed before L could finish: say so
         # L is done. C/V and B lanes may still be finishing: they run
         # on in the background (strong references above, own cleanup).
         if task_error is not None:
